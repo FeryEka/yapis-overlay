@@ -16,6 +16,16 @@ pub enum Gaya {
     Panel,
 }
 
+/// Warna jendela setelan. Overlay selalu berlatar gelap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tema {
+    /// Mengikuti Windows.
+    Otomatis,
+    Terang,
+    Gelap,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Setelan {
@@ -30,6 +40,7 @@ pub struct Setelan {
     pub tombol_tampil: char,
     pub tombol_geser: char,
     pub gaya: Gaya,
+    pub tema: Tema,
     pub huruf: f32,
     /// Gelap latar, 0 sampai 1.
     pub gelap: f32,
@@ -55,6 +66,7 @@ impl Default for Setelan {
             tombol_tampil: 'O',
             tombol_geser: 'L',
             gaya: Gaya::Gelembung,
+            tema: Tema::Otomatis,
             huruf: 16.0,
             gelap: 0.7,
             hilang_detik: 30,

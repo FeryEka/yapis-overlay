@@ -11,7 +11,7 @@ Chat live di atas game, untuk streamer yang cuma punya satu layar. Ringan, grati
 ## Yang bisa dilakukan
 
 - Chat YouTube, Twitch, dan Kick dalam satu daftar.
-- Emote tampil sebagai gambar. Donasi, sub, dan gift tampil kuning dan lebih lama.
+- Emote tampil sebagai gambar. Donasi, sub, dan gift tampil kuning, minimal 30 detik.
 - Klik tembus ke game.
 - Tidak ikut terekam OBS.
 - Dua gaya: Gelembung dan Panel. Ukuran, letak, dan gelap latar bisa diatur.

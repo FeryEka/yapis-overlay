@@ -29,7 +29,7 @@ impl<T> Entri<T> {
     fn lama_tampil(&self, hilang: Duration) -> Duration {
         match self.pesan.jenis {
             Jenis::Chat => hilang,
-            _ => (hilang * 2).max(DONASI_MINIMAL),
+            _ => hilang.max(DONASI_MINIMAL),
         }
     }
 
@@ -150,6 +150,15 @@ mod tests {
         }
         assert_eq!(d.jumlah(), MAKSIMAL);
         assert!(d.entri.iter().any(|e| e.pesan.jenis == Jenis::Donasi));
+    }
+
+    #[test]
+    fn donasi_paling_sedikit_30_detik_dan_tidak_lebih_lama_dari_perlu() {
+        let (mut d, t) = (Daftar::<()>::default(), Instant::now());
+        d.tambah(pesan(1, Jenis::Donasi), t);
+        for (hilang, harap) in [(10, 30), (30, 30), (60, 60)] {
+            assert_eq!(d.entri[0].lama_tampil(Duration::from_secs(hilang)), Duration::from_secs(harap));
+        }
     }
 
     #[test]

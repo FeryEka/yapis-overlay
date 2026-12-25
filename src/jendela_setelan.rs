@@ -4,19 +4,21 @@
 use std::cell::Cell;
 
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::System::SystemServices::SS_NOPREFIX;
 use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, EM_SETLIMITTEXT, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED};
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, PCWSTR, Result, w};
+use windows::core::{BOOL, HSTRING, PCWSTR, Result, w};
 
 use yapis_overlay::konektor::periksa_channel;
 use yapis_overlay::pesan::{Platform, Status};
-use yapis_overlay::setelan::{Gaya, Setelan};
+use yapis_overlay::setelan::{Gaya, Setelan, Tema};
 use yapis_overlay::warna::{HITAM, KUNING, PUTIH_KERTAS};
 
 use crate::jendela;
@@ -26,13 +28,88 @@ const KELAS: PCWSTR = w!("YapisSetelan");
 const GITHUB: &str = "https://github.com/FeryEka/yapis-overlay";
 const PESAN_SEGARKAN: u32 = WM_APP + 1;
 const LEBAR: i32 = 400;
-const TINGGI: i32 = 408;
+const TINGGI: i32 = 448;
 
-const MERAH: u32 = 0xB3261E;
-const HIJAU: u32 = 0x1E6B34;
-const ABU: u32 = 0x5C5C56;
-const GARIS: u32 = 0xD8D8D2;
 const KUNING_TEKAN: u32 = 0xEAE500;
+
+struct Palet {
+    latar: u32,
+    isian: u32,
+    teks: u32,
+    redup: u32,
+    benar: u32,
+    salah: u32,
+    tepi: u32,
+    tombol: u32,
+    tombol_tekan: u32,
+}
+
+const TERANG: Palet = Palet {
+    latar: PUTIH_KERTAS,
+    isian: 0xFFFFFF,
+    teks: HITAM,
+    redup: 0x5C5C56,
+    benar: 0x1E6B34,
+    salah: 0xB3261E,
+    tepi: 0x8A8A83,
+    tombol: 0xFFFFFF,
+    tombol_tekan: 0xD8D8D2,
+};
+
+const GELAP_MALAM: Palet = Palet {
+    latar: HITAM,
+    isian: 0x262624,
+    teks: PUTIH_KERTAS,
+    redup: 0xB0B0A8,
+    benar: 0x7BD88F,
+    salah: 0xFF8A80,
+    tepi: 0x7A7A73,
+    tombol: 0x30302D,
+    tombol_tekan: 0x4A4A45,
+};
+
+/// Arti sebuah tulisan. Warnanya mengikuti tema.
+#[derive(Clone, Copy, PartialEq)]
+enum Peran {
+    Redup,
+    Benar,
+    Salah,
+}
+
+impl Palet {
+    fn warna(&self, peran: Peran) -> u32 {
+        match peran {
+            Peran::Redup => self.redup,
+            Peran::Benar => self.benar,
+            Peran::Salah => self.salah,
+        }
+    }
+}
+
+/// Pilihan "mode app" di Setelan Windows.
+fn windows_gelap() -> bool {
+    let (mut terang, mut ukuran) = (1u32, 4u32);
+    let hasil = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut terang).cast()),
+            Some(&mut ukuran),
+        )
+    };
+    hasil == ERROR_SUCCESS && terang == 0
+}
+
+fn harus_gelap() -> bool {
+    match jendela::salinan().map(|(s, _)| s.tema) {
+        Some(Tema::Gelap) => true,
+        Some(Tema::Terang) => false,
+        _ => windows_gelap(),
+    }
+}
 
 const SIMPAN: i32 = 1; // IDOK, jadi ikut tombol Enter
 const TUTUP: i32 = 2; // IDCANCEL, jadi ikut tombol Esc
@@ -52,6 +129,7 @@ const TOMBOL_GESER: i32 = 92;
 const CONTOH: i32 = 93;
 const GESER: i32 = 94;
 const INFO_TAMPILAN: i32 = 95;
+const TEMA: i32 = 96;
 const BUKA_GITHUB: i32 = 100;
 
 const PLATFORM: [Platform; 3] = [Platform::YouTube, Platform::Twitch, Platform::Kick];
@@ -66,14 +144,21 @@ struct Isi {
     huruf: HFONT,
     kecil: HFONT,
     tebal: HFONT,
-    kertas: HBRUSH,
-    putih: HBRUSH,
+    gelap: bool,
+    kuas_latar: HBRUSH,
+    kuas_isian: HBRUSH,
     /// Isian yang salah tetap menampilkan sebabnya sampai diketik ulang.
     salah: [bool; 3],
-    warna_ket: [u32; 3],
-    warna_info: u32,
+    peran_ket: [Peran; 3],
+    peran_info: Peran,
     /// Sedang mengisi kotak dari kode, bukan dari pengguna.
     mengisi: bool,
+}
+
+impl Isi {
+    fn palet(&self) -> &'static Palet {
+        if self.gelap { &GELAP_MALAM } else { &TERANG }
+    }
 }
 
 thread_local! {
@@ -120,23 +205,27 @@ fn daftar_kontrol() -> Vec<Kontrol> {
         k.push((KET + i, 0, Kecil, "", 20, y + 57, 360, 18));
     }
     k.extend([
-        (SIMPAN, 0, Tombol, "Simpan dan sambungkan", 20, 322, 210, 36),
-        (INFO, 0, Kecil, "", 20, 368, 360, 34),
+        (SIMPAN, 0, Tombol, "Simpan dan sambungkan", 20, 362, 210, 36),
+        (INFO, 0, Kecil, "", 20, 408, 360, 34),
         (70, 1, Tebal, "Gaya", 20, 70, 150, 20),
         (GELEMBUNG, 1, Tombol, "Gelembung", 170, 64, 102, 30),
         (PANEL, 1, Tombol, "Panel", 278, 64, 102, 30),
-        (71, 1, Tebal, "Ukuran huruf", 20, 110, 150, 20),
-        (72, 1, Tebal, "Gelap latar", 20, 150, 150, 20),
-        (73, 1, Tebal, "Pesan hilang", 20, 190, 150, 20),
-        (74, 1, Tebal, "Sembunyi / tampil", 20, 232, 150, 20),
-        (75, 1, Teks, "Ctrl + Alt +", 236, 232, 90, 20),
-        (TOMBOL_TAMPIL, 1, Isian, "", 338, 229, 42, 26),
-        (76, 1, Tebal, "Geser / kunci", 20, 268, 150, 20),
-        (77, 1, Teks, "Ctrl + Alt +", 236, 268, 90, 20),
-        (TOMBOL_GESER, 1, Isian, "", 338, 265, 42, 26),
-        (CONTOH, 1, Tombol, "Tampilkan pesan contoh", 20, 322, 210, 36),
-        (GESER, 1, Tombol, "Geser overlay", 240, 322, 140, 36),
-        (INFO_TAMPILAN, 1, Kecil, "", 20, 368, 360, 34),
+        (78, 1, Tebal, "Tema", 20, 110, 120, 20),
+        (TEMA, 1, Tombol, "Otomatis", 148, 104, 84, 30),
+        (TEMA + 1, 1, Tombol, "Terang", 238, 104, 68, 30),
+        (TEMA + 2, 1, Tombol, "Gelap", 312, 104, 68, 30),
+        (71, 1, Tebal, "Ukuran huruf", 20, 150, 150, 20),
+        (72, 1, Tebal, "Gelap latar", 20, 190, 150, 20),
+        (73, 1, Tebal, "Pesan hilang", 20, 230, 150, 20),
+        (74, 1, Tebal, "Sembunyi / tampil", 20, 272, 150, 20),
+        (75, 1, Teks, "Ctrl + Alt +", 236, 272, 90, 20),
+        (TOMBOL_TAMPIL, 1, Isian, "", 338, 269, 42, 26),
+        (76, 1, Tebal, "Geser / kunci", 20, 308, 150, 20),
+        (77, 1, Teks, "Ctrl + Alt +", 236, 308, 90, 20),
+        (TOMBOL_GESER, 1, Isian, "", 338, 305, 42, 26),
+        (CONTOH, 1, Tombol, "Tampilkan pesan contoh", 20, 362, 210, 36),
+        (GESER, 1, Tombol, "Geser overlay", 240, 362, 140, 36),
+        (INFO_TAMPILAN, 1, Kecil, "", 20, 408, 360, 34),
         (110, 2, Tebal, concat!("Yapis Overlay ", env!("CARGO_PKG_VERSION")), 20, 70, 360, 22),
         (
             111,
@@ -161,9 +250,9 @@ fn daftar_kontrol() -> Vec<Kontrol> {
             44,
         ),
         (115, 2, Kecil, "© 2026 RykaraLabs. Lisensi MIT.", 20, 280, 360, 18),
-        (BUKA_GITHUB, 2, Tombol, "Buka halaman GitHub", 20, 322, 210, 36),
+        (BUKA_GITHUB, 2, Tombol, "Buka halaman GitHub", 20, 362, 210, 36),
     ]);
-    for (awal, y) in [(HURUF, 104), (GELAP, 144), (HILANG, 184)] {
+    for (awal, y) in [(HURUF, 144), (GELAP, 184), (HILANG, 224)] {
         k.push((awal, 1, Tombol, "−", 170, y, 36, 30));
         k.push((awal + 2, 1, Teks, "", 210, y + 6, 130, 20));
         k.push((awal + 1, 1, Tombol, "+", 344, y, 36, 30));
@@ -268,16 +357,17 @@ pub fn buka() -> Result<()> {
             huruf: buat_huruf(skala, 14.0, 400),
             kecil: buat_huruf(skala, 12.5, 400),
             tebal: buat_huruf(skala, 14.0, 600),
-            kertas: CreateSolidBrush(bgr(PUTIH_KERTAS)),
-            putih: CreateSolidBrush(bgr(0xFFFFFF)),
+            gelap: false,
+            kuas_latar: CreateSolidBrush(bgr(TERANG.latar)),
+            kuas_isian: CreateSolidBrush(bgr(TERANG.isian)),
             salah: [false; 3],
-            warna_ket: [ABU; 3],
-            warna_info: ABU,
+            peran_ket: [Peran::Redup; 3],
+            peran_info: Peran::Redup,
             mengisi: true,
         }));
         for (id, _, jenis, teks, ..) in daftar_kontrol() {
             let (kelas, gaya) = match jenis {
-                Jenis::Isian => (w!("EDIT"), WS_TABSTOP | WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32)),
+                Jenis::Isian => (w!("EDIT"), WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32)),
                 Jenis::Tombol => (w!("BUTTON"), WS_TABSTOP | WINDOW_STYLE(BS_OWNERDRAW as u32)),
                 _ => (w!("STATIC"), WINDOW_STYLE(SS_NOPREFIX.0)),
             };
@@ -311,6 +401,7 @@ pub fn buka() -> Result<()> {
         let (x, y) = ((m.left + m.right - l) / 2, (m.top + m.bottom - t) / 2);
         SetWindowPos(hwnd, None, x, y, l, t, SWP_NOZORDER | SWP_NOACTIVATE)?;
         tata_letak();
+        terapkan_tema();
         isi_dari_setelan(hwnd);
         pilih_tab(0);
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -318,6 +409,26 @@ pub fn buka() -> Result<()> {
         let _ = SetFocus(Some(anak(hwnd, ISIAN)));
     }
     Ok(())
+}
+
+/// Menyamakan warna jendela dengan pilihan tema. Tidak melakukan apa pun kalau sudah sama.
+fn terapkan_tema() {
+    let gelap = harus_gelap();
+    let Some(isi) = ISI.get().filter(|isi| isi.gelap != gelap) else { return };
+    let palet = if gelap { &GELAP_MALAM } else { &TERANG };
+    unsafe {
+        ubah_isi(|isi| {
+            isi.gelap = gelap;
+            isi.kuas_latar = CreateSolidBrush(bgr(palet.latar));
+            isi.kuas_isian = CreateSolidBrush(bgr(palet.isian));
+        });
+        let _ = DeleteObject(isi.kuas_latar.into());
+        let _ = DeleteObject(isi.kuas_isian.into());
+        // Windows lama tidak mengenal ini; bilah judulnya tetap terang.
+        let nilai = BOOL::from(gelap);
+        let _ = DwmSetWindowAttribute(isi.hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const nilai).cast(), 4);
+        let _ = RedrawWindow(Some(isi.hwnd), None, None, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
 }
 
 fn tata_letak() {
@@ -331,7 +442,10 @@ fn tata_letak() {
             _ => isi.huruf,
         };
         unsafe {
-            let _ = SetWindowPos(kontrol, None, px(x), px(y), px(l), px(t), SWP_NOZORDER | SWP_NOACTIVATE);
+            // Kotak isian diberi jarak dari bingkainya, yang digambar di WM_ERASEBKGND.
+            let (dx, dy) = if jenis == Jenis::Isian { (px(6), px(4)) } else { (0, 0) };
+            let (l, t) = (px(l) - dx * 2, px(t) - dy - dy / 2);
+            let _ = SetWindowPos(kontrol, None, px(x) + dx, px(y) + dy, l, t, SWP_NOZORDER | SWP_NOACTIVATE);
             SendMessageW(kontrol, WM_SETFONT, Some(WPARAM(huruf.0 as usize)), Some(LPARAM(1)));
         }
     }
@@ -344,7 +458,7 @@ fn pilih_tab(tab: i32) {
         let tampil = milik == SEMUA_TAB || milik == tab;
         let _ = unsafe { ShowWindow(anak(isi.hwnd, id), if tampil { SW_SHOW } else { SW_HIDE }) };
     }
-    (0..3).for_each(|i| warnai(isi.hwnd, TAB + i));
+    let _ = unsafe { RedrawWindow(Some(isi.hwnd), None, None, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN) };
 }
 
 fn isi_dari_setelan(hwnd: HWND) {
@@ -361,6 +475,7 @@ fn isi_dari_setelan(hwnd: HWND) {
 
 /// Menyamakan tulisan dan tombol dengan keadaan sekarang.
 fn segarkan(hwnd: HWND) {
+    terapkan_tema();
     let Some((s, status)) = jendela::salinan() else { return };
     for (i, p) in (0..).zip(PLATFORM) {
         tulis(hwnd, LIHAT + i, if s.terlihat(p) { "Chat tampil" } else { "Chat sembunyi" });
@@ -369,16 +484,18 @@ fn segarkan(hwnd: HWND) {
             continue;
         }
         let (warna, teks) = match status.iter().find(|(q, _)| *q == p).map(|(_, k)| k) {
-            None if p == Platform::YouTube => (ABU, "Contoh: @namachannel. Kosongkan kalau tidak dipakai.".into()),
-            None => (ABU, "Contoh: namachannel. Kosongkan kalau tidak dipakai.".into()),
-            Some(Status::Menyambung) => (ABU, "Menyambung...".into()),
-            Some(Status::Tersambung) => (HIJAU, "Tersambung.".into()),
-            Some(Status::BelumLive) => (ABU, "Belum live. Dicek lagi otomatis.".into()),
-            Some(Status::Gagal(sebab)) => (MERAH, format!("Gagal: {sebab}")),
+            None if p == Platform::YouTube => {
+                (Peran::Redup, "Contoh: @namachannel. Kosongkan kalau tidak dipakai.".into())
+            }
+            None => (Peran::Redup, "Contoh: namachannel. Kosongkan kalau tidak dipakai.".into()),
+            Some(Status::Menyambung) => (Peran::Redup, "Menyambung...".into()),
+            Some(Status::Tersambung) => (Peran::Benar, "Tersambung.".into()),
+            Some(Status::BelumLive) => (Peran::Redup, "Belum live. Dicek lagi otomatis.".into()),
+            Some(Status::Gagal(sebab)) => (Peran::Salah, format!("Gagal: {sebab}")),
         };
         keterangan(hwnd, i as usize, warna, &teks);
     }
-    for id in [GELEMBUNG, PANEL] {
+    for id in [GELEMBUNG, PANEL, TEMA, TEMA + 1, TEMA + 2] {
         warnai(hwnd, id);
     }
     tulis(hwnd, HURUF + 2, &format!("{:.0}", s.huruf));
@@ -391,9 +508,9 @@ fn segarkan(hwnd: HWND) {
     tulis(hwnd, HILANG + 2, &hilang);
 }
 
-fn keterangan(hwnd: HWND, i: usize, warna: u32, teks: &str) {
-    let lama = ISI.get().map(|isi| isi.warna_ket[i]);
-    ubah_isi(|isi| isi.warna_ket[i] = warna);
+fn keterangan(hwnd: HWND, i: usize, warna: Peran, teks: &str) {
+    let lama = ISI.get().map(|isi| isi.peran_ket[i]);
+    ubah_isi(|isi| isi.peran_ket[i] = warna);
     tulis(hwnd, KET + i as i32, teks);
     if lama != Some(warna) {
         warnai(hwnd, KET + i as i32);
@@ -402,10 +519,10 @@ fn keterangan(hwnd: HWND, i: usize, warna: u32, teks: &str) {
 
 fn info(hwnd: HWND, id: i32, hasil: std::result::Result<&str, String>) {
     let (warna, teks) = match hasil {
-        Ok(teks) => (HIJAU, teks.to_owned()),
-        Err(salah) => (MERAH, salah),
+        Ok(teks) => (Peran::Benar, teks.to_owned()),
+        Err(salah) => (Peran::Salah, salah),
     };
-    ubah_isi(|isi| isi.warna_info = warna);
+    ubah_isi(|isi| isi.peran_info = warna);
     tulis(hwnd, id, &teks);
     warnai(hwnd, id);
 }
@@ -421,7 +538,7 @@ fn simpan_channel(hwnd: HWND) {
             }
             Err(sebab) => {
                 ubah_isi(|x| x.salah[i as usize] = true);
-                keterangan(hwnd, i as usize, MERAH, sebab);
+                keterangan(hwnd, i as usize, Peran::Salah, sebab);
                 pertama_salah.get_or_insert(ISIAN + i);
             }
         }
@@ -493,6 +610,9 @@ fn perintah(hwnd: HWND, id: i32, kejadian: u32) {
         LIHAT..=52 => ubah(hwnd, |s| s.balik_terlihat(PLATFORM[(id - LIHAT) as usize])),
         GELEMBUNG => ubah(hwnd, |s| s.gaya = Gaya::Gelembung),
         PANEL => ubah(hwnd, |s| s.gaya = Gaya::Panel),
+        TEMA => ubah(hwnd, |s| s.tema = Tema::Otomatis),
+        97 => ubah(hwnd, |s| s.tema = Tema::Terang),
+        98 => ubah(hwnd, |s| s.tema = Tema::Gelap),
         HURUF => ubah(hwnd, |s| s.huruf -= 1.0),
         83 => ubah(hwnd, |s| s.huruf += 1.0),
         GELAP => ubah(hwnd, |s| s.gelap = ((s.gelap * 10.0).round() - 1.0) / 10.0),
@@ -510,6 +630,7 @@ fn perintah(hwnd: HWND, id: i32, kejadian: u32) {
 
 fn gambar_tombol(isi: &Isi, d: &DRAWITEMSTRUCT) {
     let id = d.CtlID as i32;
+    let palet = isi.palet();
     let ditekan = d.itemState.0 & ODS_SELECTED.0 != 0;
     let setelan = jendela::salinan().map(|(s, _)| s).unwrap_or_default();
     let tab = (TAB..=TAB + 2).contains(&id);
@@ -517,14 +638,17 @@ fn gambar_tombol(isi: &Isi, d: &DRAWITEMSTRUCT) {
     let terpilih = match id {
         GELEMBUNG => setelan.gaya == Gaya::Gelembung,
         PANEL => setelan.gaya == Gaya::Panel,
+        TEMA => setelan.tema == Tema::Otomatis,
+        97 => setelan.tema == Tema::Terang,
+        98 => setelan.tema == Tema::Gelap,
         LIHAT..=52 => setelan.terlihat(PLATFORM[(id - LIHAT) as usize]),
         _ => false,
     };
     let latar = match (utama, ditekan) {
         (true, true) => KUNING_TEKAN,
         (true, false) => KUNING,
-        (false, true) => GARIS,
-        (false, false) => 0xFFFFFF,
+        (false, true) => palet.tombol_tekan,
+        (false, false) => palet.tombol,
     };
     let mut r = d.rcItem;
     let kuas = |rgb: u32, kerja: &mut dyn FnMut(HBRUSH)| unsafe {
@@ -536,17 +660,26 @@ fn gambar_tombol(isi: &Isi, d: &DRAWITEMSTRUCT) {
         kuas(latar, &mut |k| {
             FillRect(d.hDC, &d.rcItem, k);
         });
-        kuas(if terpilih || utama { HITAM } else { 0x8A8A83 }, &mut |k| {
-            FrameRect(d.hDC, &d.rcItem, k);
-            if terpilih {
-                let mut dalam = d.rcItem;
-                let _ = InflateRect(&mut dalam, -1, -1);
-                FrameRect(d.hDC, &dalam, k);
-            }
-        });
+        kuas(
+            if utama {
+                HITAM
+            } else if terpilih {
+                palet.teks
+            } else {
+                palet.tepi
+            },
+            &mut |k| {
+                FrameRect(d.hDC, &d.rcItem, k);
+                if terpilih {
+                    let mut dalam = d.rcItem;
+                    let _ = InflateRect(&mut dalam, -1, -1);
+                    FrameRect(d.hDC, &dalam, k);
+                }
+            },
+        );
         SelectObject(d.hDC, if utama || terpilih { isi.tebal } else { isi.huruf }.into());
         SetBkMode(d.hDC, TRANSPARENT);
-        SetTextColor(d.hDC, bgr(HITAM));
+        SetTextColor(d.hDC, bgr(if utama { HITAM } else { palet.teks }));
         let mut teks: Vec<u16> = baca_teks(d.hwndItem).encode_utf16().collect();
         DrawTextW(d.hDC, &mut teks, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         if (d.itemState.0 & ODS_FOCUS.0 != 0) && !(d.itemState.0 & ODS_NOFOCUSRECT.0 != 0) {
@@ -572,22 +705,36 @@ extern "system" fn proses(hwnd: HWND, pesan: u32, w: WPARAM, l: LPARAM) -> LRESU
         WM_ERASEBKGND => unsafe {
             let mut r = RECT::default();
             let _ = GetClientRect(hwnd, &mut r);
-            FillRect(HDC(w.0 as *mut _), &r, isi.kertas);
+            let hdc = HDC(w.0 as *mut _);
+            FillRect(hdc, &r, isi.kuas_latar);
+            // Bingkai kotak isian digambar di sini supaya warnanya ikut tema.
+            let tepi = CreateSolidBrush(bgr(isi.palet().tepi));
+            let px = |n: i32| (n as f32 * isi.skala).round() as i32;
+            for (_, tab, jenis, _, x, y, l, t) in daftar_kontrol() {
+                if jenis == Jenis::Isian && tab == isi.tab {
+                    let r =
+                        RECT { left: px(x) - 1, top: px(y) - 1, right: px(x) + px(l) + 1, bottom: px(y) + px(t) + 1 };
+                    FillRect(hdc, &r, isi.kuas_isian);
+                    FrameRect(hdc, &r, tepi);
+                }
+            }
+            let _ = DeleteObject(tepi.into());
             return LRESULT(1);
         },
         WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => unsafe {
             let hdc = HDC(w.0 as *mut _);
             let id = GetDlgCtrlID(HWND(l.0 as *mut _));
             let warna = match id {
-                KET..=42 => isi.warna_ket[(id - KET) as usize],
-                INFO | INFO_TAMPILAN => isi.warna_info,
-                _ => HITAM,
+                KET..=42 => isi.palet().warna(isi.peran_ket[(id - KET) as usize]),
+                INFO | INFO_TAMPILAN => isi.palet().warna(isi.peran_info),
+                _ => isi.palet().teks,
             };
             let isian = pesan == WM_CTLCOLOREDIT;
             SetTextColor(hdc, bgr(warna));
-            SetBkColor(hdc, bgr(if isian { 0xFFFFFF } else { PUTIH_KERTAS }));
-            return LRESULT(if isian { isi.putih } else { isi.kertas }.0 as isize);
+            SetBkColor(hdc, bgr(if isian { isi.palet().isian } else { isi.palet().latar }));
+            return LRESULT(if isian { isi.kuas_isian } else { isi.kuas_latar }.0 as isize);
         },
+        WM_SETTINGCHANGE => terapkan_tema(),
         WM_DPICHANGED => unsafe {
             // Windows menjamin l menunjuk ke RECT ukuran yang disarankan.
             let r = *(l.0 as *const RECT);
@@ -606,7 +753,9 @@ extern "system" fn proses(hwnd: HWND, pesan: u32, w: WPARAM, l: LPARAM) -> LRESU
         },
         WM_NCDESTROY => {
             ISI.set(None);
-            for benda in [isi.huruf.into(), isi.kecil.into(), isi.tebal.into(), isi.kertas.into(), isi.putih.into()] {
+            for benda in
+                [isi.huruf.into(), isi.kecil.into(), isi.tebal.into(), isi.kuas_latar.into(), isi.kuas_isian.into()]
+            {
                 let _ = unsafe { DeleteObject(benda) };
             }
         }
