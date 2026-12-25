@@ -26,6 +26,16 @@ pub enum Tema {
     Gelap,
 }
 
+/// Kapan app berbunyi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Suara {
+    Mati,
+    /// Pesan yang disorot, donasi, sub, dan gift.
+    Sorot,
+    Semua,
+}
+
 /// Letak jendela dalam piksel layar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kotak {
@@ -47,6 +57,11 @@ pub struct Setelan {
     pub twitch_tampil: bool,
     pub kick_tampil: bool,
     pub tiktok_tampil: bool,
+    pub sembunyi_bot: bool,
+    /// Dipisah koma.
+    pub kata_sembunyi: String,
+    pub kata_sorot: String,
+    pub suara: Suara,
     /// Huruf setelah Ctrl+Alt.
     pub tombol_tampil: char,
     pub tombol_geser: char,
@@ -79,6 +94,10 @@ impl Default for Setelan {
             twitch_tampil: true,
             kick_tampil: true,
             tiktok_tampil: true,
+            sembunyi_bot: true,
+            kata_sembunyi: String::new(),
+            kata_sorot: String::new(),
+            suara: Suara::Mati,
             tombol_tampil: 'O',
             tombol_geser: 'L',
             gaya: Gaya::Gelembung,

@@ -39,6 +39,7 @@ fn main() {
                     status_lama = Some(status);
                 }
             }
+            Kejadian::Hapus(..) => *jumlah.entry("hapus".into()).or_default() += 1,
             Kejadian::Emote(..) => {}
             Kejadian::Pesan(pesan) => {
                 *jumlah.entry(format!("{:?}", pesan.jenis)).or_default() += 1;

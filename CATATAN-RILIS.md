@@ -1,4 +1,11 @@
-Baru di 0.3.0: chat dan gift TikTok Live (percobaan). Butuh kunci gratis dari Euler Stream, layanan pihak lain. Caranya ada di README.
+Baru di 0.4.0:
+
+- Pesan yang dihapus moderator ikut hilang dari layar.
+- Bot umum disembunyikan. Kata pilihanmu juga bisa disembunyikan.
+- Pesan yang menyebut namamu atau kata pilihanmu diberi bingkai kuning.
+- Bunyi pelan saat ada chat. Bawaannya mati.
+
+Dari 0.3.0: chat dan gift TikTok Live (percobaan). Butuh kunci gratis dari Euler Stream, layanan pihak lain. Caranya ada di README.
 
 Isi versi beta ini:
 
@@ -7,8 +14,8 @@ Isi versi beta ini:
 - Jendela chat terpisah dengan tab per platform, bisa dimatikan.
 - Jendela setelan dengan mode gelap, hotkey, dan pesan contoh.
 
-Unduh `Pasang-Yapis-Overlay-0.3.0.exe` untuk memasang, atau `yapis-overlay.exe` untuk langsung dibuka. Windows bisa menampilkan peringatan karena app belum punya tanda tangan digital. Cara mengecek keaslian file ada di README.
+Unduh `Pasang-Yapis-Overlay-0.4.0.exe` untuk memasang, atau `yapis-overlay.exe` untuk langsung dibuka. Windows bisa menampilkan peringatan karena app belum punya tanda tangan digital. Cara mengecek keaslian file ada di README.
 
 File exe versi ini dibuat di PC pembuat app, bukan oleh GitHub.
 
-Belum diuji: di atas game, rekaman OBS, pengaruh ke FPS, stream 2 jam, donasi sungguhan, dan PC lain. Rekam sebentar dengan OBS sebelum live untuk memastikan overlay tidak terlihat.
+Belum diuji: TikTok di live sungguhan, di atas game, rekaman OBS, pengaruh ke FPS, stream 2 jam, donasi sungguhan, dan PC lain. Rekam sebentar dengan OBS sebelum live untuk memastikan overlay tidak terlihat.

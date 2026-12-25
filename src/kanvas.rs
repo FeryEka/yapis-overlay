@@ -590,6 +590,9 @@ impl Kanvas {
             if !biasa {
                 let area = kotak(ISI_X - 4.0, atas + 1.0, t.lebar - ISI_X + 4.0, atas + tinggi_baris(tata) - 1.0);
                 self.isi_kotak(area, 6.0, KUNING, 1.0);
+            } else if pesan.sorot {
+                let area = kotak(ISI_X - 5.0, atas + 1.0, t.lebar - ISI_X + 5.0, atas + tinggi_baris(tata) - 1.0);
+                self.bingkai(area, 6.0, 1.0);
             }
             let rgb = if biasa { PUTIH_KERTAS } else { HITAM };
             hasil = hasil.and(self.gambar_teks(pesan.platform, tata, ISI_X, atas + ISI_Y, rgb, 1.0));
@@ -673,6 +676,10 @@ impl Kanvas {
             } else if !panel {
                 self.isi_kotak(latar, 8.0, HITAM, s.gelap * alfa);
             }
+            if pesan.sorot {
+                let tepi = kotak(latar.left + 1.0, latar.top + 1.0, latar.right - 1.0, latar.bottom - 1.0);
+                self.bingkai(tepi, 7.0, alfa);
+            }
             self.gambar_teks(
                 pesan.platform,
                 tata,
@@ -700,6 +707,15 @@ impl Kanvas {
             self.kuas.SetColor(&warna(rgb, alfa));
             self.konteks
                 .FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: area, radiusX: sudut, radiusY: sudut }, &self.kuas);
+        }
+    }
+
+    /// Garis kuning untuk pesan yang disorot.
+    fn bingkai(&self, area: D2D_RECT_F, sudut: f32, alfa: f32) {
+        unsafe {
+            self.kuas.SetColor(&warna(KUNING, alfa));
+            let bentuk = D2D1_ROUNDED_RECT { rect: area, radiusX: sudut, radiusY: sudut };
+            self.konteks.DrawRoundedRectangle(&bentuk, &self.kuas, 2.0, None);
         }
     }
 

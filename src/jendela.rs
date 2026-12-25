@@ -23,10 +23,12 @@ use yapis_overlay::kanvas::{Kanvas, Tampilan, Tata, Zona, gelap_dari_x, piksel, 
 use yapis_overlay::konektor::{self, Bangunkan, Kendali};
 use yapis_overlay::kunci;
 use yapis_overlay::pesan::{Jenis, Kejadian, Pesan, Platform, Potongan, Status};
-use yapis_overlay::setelan::{Kotak, LEBAR_MINIMAL, Setelan, TINGGI_MINIMAL};
+use yapis_overlay::saring::Saring;
+use yapis_overlay::setelan::{Kotak, LEBAR_MINIMAL, Setelan, Suara, TINGGI_MINIMAL};
 
 use crate::jendela_chat::Chat;
 use crate::jendela_setelan;
+use crate::suara::Pembunyi;
 use crate::tray::{self, PESAN_TRAY, Perintah, Tray};
 
 const KELAS: PCWSTR = w!("YapisOverlay");
@@ -59,6 +61,8 @@ pub struct App {
     setelan: Setelan,
     jalur: PathBuf,
     daftar: Daftar<Tata>,
+    saring: Saring,
+    pembunyi: Pembunyi,
     pub status: Vec<(Platform, Status)>,
     pub chat: Option<Chat>,
     sambungan: Vec<(Platform, Kendali)>,
@@ -231,6 +235,8 @@ pub fn jalankan() -> Result<()> {
             terakhir: None,
             antre_gambar: false,
             nomor_contoh: 0,
+            saring: Saring::dari(&setelan),
+            pembunyi: Pembunyi::default(),
             setelan,
             jalur,
         };
@@ -300,11 +306,13 @@ fn beri_beban(per_detik: u32, kirim: Sender<Kejadian>, bangunkan: Bangunkan) {
             let pesan = Pesan {
                 platform: Platform::SEMUA[nomor as usize % 4],
                 id: format!("beban-{nomor}"),
+                pengirim: String::new(),
                 nama: format!("penonton_{}", nomor % 40),
                 warna: None,
                 isi: vec![Potongan::Teks(format!("pesan uji nomor {nomor} dengan panjang seperti chat biasa"))],
                 jenis: Jenis::Chat,
                 jumlah: None,
+                sorot: false,
             };
             if kirim.send(Kejadian::Pesan(pesan)).is_err() {
                 return;
@@ -399,11 +407,23 @@ impl App {
         Err(format!("{} sudah dipakai app lain. Ganti hurufnya di Setelan.", gagal.join(" dan ")))
     }
 
-    fn tambah_pesan(&mut self, pesan: Pesan, sekarang: Instant) -> bool {
+    fn tambah_pesan(&mut self, mut pesan: Pesan, sekarang: Instant) -> bool {
+        if !self.saring.terapkan(&mut pesan) {
+            return false;
+        }
+        let berbunyi = match self.setelan.suara {
+            Suara::Mati => false,
+            Suara::Sorot => pesan.sorot || pesan.jenis != Jenis::Chat,
+            Suara::Semua => true,
+        } && self.setelan.terlihat(pesan.platform);
         if let Some(chat) = &mut self.chat {
             chat.terima(pesan.clone());
         }
-        self.daftar.tambah(pesan, sekarang)
+        let baru = self.daftar.tambah(pesan, sekarang);
+        if baru && berbunyi {
+            self.pembunyi.bunyi();
+        }
+        baru
     }
 
     /// Menyalakan atau mematikan jendela chat terpisah. Saat mati, RAM-nya dilepas.
@@ -449,6 +469,14 @@ impl App {
                 self.sambungkan(platform);
             }
         }
+        let saring = Saring::dari(&self.setelan);
+        if saring != self.saring {
+            self.daftar.saring(&saring);
+            if let Some(chat) = &mut self.chat {
+                chat.saring(&saring);
+            }
+            self.saring = saring;
+        }
         let tombol = |s: &Setelan| (s.tombol_tampil, s.tombol_geser);
         let hotkey = if tombol(&lama) == tombol(&self.setelan) { Ok(()) } else { self.pasang_hotkey() };
         self.minta_gambar();
@@ -471,6 +499,12 @@ impl App {
         while let Ok(kejadian) = self.terima.try_recv() {
             match kejadian {
                 Kejadian::Pesan(pesan) => berubah |= self.tambah_pesan(pesan, sekarang),
+                Kejadian::Hapus(platform, hapus) => {
+                    berubah |= self.daftar.hapus(platform, &hapus);
+                    if let Some(chat) = &mut self.chat {
+                        chat.hapus(platform, &hapus);
+                    }
+                }
                 Kejadian::Emote(url, gambar) => {
                     if let Some(chat) = &mut self.chat {
                         chat.terima_emote(&url, gambar.clone());
@@ -703,11 +737,13 @@ impl App {
             let pesan = Pesan {
                 platform,
                 id: format!("contoh-{}-{i}", self.nomor_contoh),
+                pengirim: String::new(),
                 nama: nama.into(),
                 warna: None,
                 isi: vec![Potongan::Teks(isi.into())],
                 jenis,
                 jumlah: jumlah.map(str::to_owned),
+                sorot: i == 1,
             };
             self.tambah_pesan(pesan, Instant::now());
         }
