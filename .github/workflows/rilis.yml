@@ -31,7 +31,18 @@ jobs:
           mkdir keluar
           cp target/release/yapis-overlay.exe keluar/
           node aset/kumpul-lisensi.js > keluar/LISENSI-PIHAK-KETIGA.txt
-          cd keluar && sha256sum yapis-overlay.exe | tee SHA256SUMS.txt
+          mkdir -p target/rilis
+          cp keluar/* target/rilis/
+      - name: Buat pemasang
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc /Q pemasang\yapis-overlay.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target\rilis\Pasang-Yapis-Overlay-*.exe keluar\
+      - name: Hitung SHA-256
+        run: cd keluar && sha256sum *.exe | tee SHA256SUMS.txt
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: yapis-overlay
@@ -78,4 +89,4 @@ jobs:
           VERSI: ${{ steps.versi.outputs.versi }}
         run: |
           gh release create "$VERSI" --prerelease --target "$GITHUB_SHA" --title "Yapis Overlay $VERSI (beta)" \
-            --notes-file CATATAN-RILIS.md keluar/yapis-overlay.exe keluar/SHA256SUMS.txt keluar/LISENSI-PIHAK-KETIGA.txt
+            --notes-file CATATAN-RILIS.md keluar/*.exe keluar/SHA256SUMS.txt keluar/LISENSI-PIHAK-KETIGA.txt

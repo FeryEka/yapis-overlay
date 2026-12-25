@@ -21,8 +21,10 @@ Diukur di laptop i5-8250U dengan 3 platform tersambung: RAM sekitar 16 MB, CPU d
 
 ## Cara pakai
 
-1. Unduh `yapis-overlay.exe` dari [Releases](https://github.com/FeryEka/yapis-overlay/releases). Tidak perlu dipasang.
-2. Buka. Isi nama channel, lalu klik **Simpan dan sambungkan**.
+1. Unduh dari [Releases](https://github.com/FeryEka/yapis-overlay/releases). Pilih salah satu:
+   - `Pasang-Yapis-Overlay-....exe`: pemasang, dengan ikon di desktop dan menu Start. Tidak butuh hak admin.
+   - `yapis-overlay.exe`: langsung dibuka tanpa dipasang.
+2. Buka app-nya. Isi nama channel, lalu klik **Simpan dan sambungkan**.
 3. Tekan `Ctrl+Alt+L` untuk menggeser overlay. Tekan lagi untuk mengunci.
 4. Tekan `Ctrl+Alt+O` untuk sembunyi atau tampil.
 5. Pengaturan dan tombol keluar ada di ikon kuning dekat jam.
@@ -36,7 +38,7 @@ Butuh Windows 10 versi 2004 atau lebih baru, 64-bit.
 App ini belum punya tanda tangan digital, jadi SmartScreen bisa muncul. Unduh hanya dari halaman Releases ini. Untuk memastikan file asli, cocokkan hasil perintah ini dengan `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\yapis-overlay.exe
+Get-FileHash .\nama-file.exe
 ```
 
 File exe dibuat oleh GitHub dari kode di repo ini. Catatan pembuatannya bisa dilihat di tab [Actions](https://github.com/FeryEka/yapis-overlay/actions).
@@ -46,7 +48,7 @@ File exe dibuat oleh GitHub dari kode di repo ini. Catatan pembuatannya bisa dil
 - Chat tidak disimpan ke disk. Tidak ada data yang dikirim ke pembuat app.
 - App hanya menghubungi YouTube, Twitch, Kick, dan server gambar emote milik mereka.
 - App tidak menyuntik kode ke game dan tidak membaca memori game. Tetap baca aturan game yang kamu mainkan; tidak ada jaminan dari pembuat game.
-- Setelan disimpan di `%APPDATA%\yapis-overlay\setelan.json`. Hapus folder itu dan exe-nya untuk membuang app.
+- Setelan disimpan di `%APPDATA%\yapis-overlay\setelan.json`. Untuk membuang app, hapus lewat **Apps & features** (atau hapus exe-nya), lalu hapus folder itu.
 
 ## Batasan
 
