@@ -17,8 +17,9 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING, PCWSTR, Result, w};
 
 use yapis_overlay::konektor::periksa_channel;
+use yapis_overlay::kunci;
 use yapis_overlay::pesan::{Platform, Status};
-use yapis_overlay::setelan::{Gaya, Setelan, Tema};
+use yapis_overlay::setelan::{Gaya, Setelan, Suara, Tema};
 use yapis_overlay::warna::{HITAM, KUNING, PUTIH_KERTAS};
 
 use crate::jendela;
@@ -26,6 +27,7 @@ use crate::tray::Perintah;
 
 const KELAS: PCWSTR = w!("YapisSetelan");
 const GITHUB: &str = "https://github.com/FeryEka/yapis-overlay";
+const LINK_KUNCI: &str = "https://www.eulerstream.com/";
 const LINK_DONASI: &str = "https://tako.id/Rykara";
 const PESAN_SEGARKAN: u32 = WM_APP + 1;
 const LEBAR: i32 = 400;
@@ -117,10 +119,15 @@ const TUTUP: i32 = 2; // IDCANCEL, jadi ikut tombol Esc
 const TAB: i32 = 10;
 const JUDUL: i32 = 20;
 const ISIAN: i32 = 30;
+const KUNCI: i32 = 34;
 const KET: i32 = 40;
 const LIHAT: i32 = 50;
 const CHAT: i32 = 55;
+const SIMPAN_TIKTOK: i32 = 56;
+const HAPUS_KUNCI: i32 = 57;
+const BUAT_KUNCI: i32 = 58;
 const INFO: i32 = 60;
+const INFO_TIKTOK: i32 = 61;
 const GELEMBUNG: i32 = 80;
 const PANEL: i32 = 81;
 const HURUF: i32 = 82;
@@ -134,8 +141,13 @@ const INFO_TAMPILAN: i32 = 95;
 const TEMA: i32 = 96;
 const BUKA_GITHUB: i32 = 100;
 const DONASI: i32 = 101;
+const BOT: i32 = 120;
+const KATA_SEMBUNYI: i32 = 121;
+const KATA_SOROT: i32 = 122;
+const SUARA: i32 = 123;
+const SIMPAN_SARING: i32 = 126;
+const INFO_SARING: i32 = 127;
 
-const PLATFORM: [Platform; 3] = [Platform::YouTube, Platform::Twitch, Platform::Kick];
 const PILIHAN_HILANG: [u32; 6] = [10, 20, 30, 60, 120, 0];
 const SEMUA_TAB: i32 = -1;
 
@@ -151,11 +163,13 @@ struct Isi {
     kuas_latar: HBRUSH,
     kuas_isian: HBRUSH,
     /// Isian yang salah tetap menampilkan sebabnya sampai diketik ulang.
-    salah: [bool; 3],
-    peran_ket: [Peran; 3],
+    salah: [bool; 4],
+    /// Satu per platform, lalu satu untuk kunci TikTok.
+    peran_ket: [Peran; 5],
     peran_info: Peran,
     /// Sedang mengisi kotak dari kode, bukan dari pengguna.
     mengisi: bool,
+    punya_kunci: bool,
 }
 
 impl Isi {
@@ -196,9 +210,11 @@ type Kontrol = (i32, i32, Jenis, &'static str, i32, i32, i32, i32);
 fn daftar_kontrol() -> Vec<Kontrol> {
     use Jenis::*;
     let mut k: Vec<Kontrol> = vec![
-        (TAB, SEMUA_TAB, Tombol, "Channel", 20, 16, 120, 32),
-        (TAB + 1, SEMUA_TAB, Tombol, "Tampilan", 140, 16, 120, 32),
-        (TAB + 2, SEMUA_TAB, Tombol, "Tentang", 260, 16, 120, 32),
+        (TAB, SEMUA_TAB, Tombol, "Channel", 20, 16, 72, 32),
+        (TAB + 3, SEMUA_TAB, Tombol, "TikTok", 92, 16, 72, 32),
+        (TAB + 4, SEMUA_TAB, Tombol, "Saring", 164, 16, 72, 32),
+        (TAB + 1, SEMUA_TAB, Tombol, "Tampilan", 236, 16, 72, 32),
+        (TAB + 2, SEMUA_TAB, Tombol, "Tentang", 308, 16, 72, 32),
     ];
     for (i, nama) in ["YouTube", "Twitch", "Kick"].into_iter().enumerate() {
         let (i, y) = (i as i32, 64 + i as i32 * 84);
@@ -212,6 +228,44 @@ fn daftar_kontrol() -> Vec<Kontrol> {
         (CHAT, 0, Tombol, "", 258, 318, 122, 30),
         (SIMPAN, 0, Tombol, "Simpan dan sambungkan", 20, 362, 210, 36),
         (INFO, 0, Kecil, "", 20, 408, 360, 34),
+        (JUDUL + 3, 3, Tebal, "Channel TikTok", 20, 67, 200, 20),
+        (ISIAN + 3, 3, Isian, "", 20, 90, 230, 26),
+        (LIHAT + 3, 3, Tombol, "", 258, 88, 122, 30),
+        (KET + 3, 3, Kecil, "", 20, 121, 360, 18),
+        (JUDUL + 4, 3, Tebal, "Kunci Euler Stream", 20, 151, 200, 20),
+        (KUNCI, 3, Isian, "", 20, 174, 230, 26),
+        (HAPUS_KUNCI, 3, Tombol, "Hapus kunci", 258, 172, 122, 30),
+        (KET + 4, 3, Kecil, "", 20, 205, 360, 18),
+        (
+            116,
+            3,
+            Teks,
+            "TikTok tidak punya jalur chat resmi. App ini memakai Euler Stream, layanan pihak lain. Nama channel dan kuncimu dikirim ke sana.",
+            20,
+            238,
+            360,
+            64,
+        ),
+        (117, 3, Teks, "Kunci gratis. Jangan dibagikan ke orang lain.", 20, 312, 360, 22),
+        (SIMPAN_TIKTOK, 3, Tombol, "Simpan dan sambungkan", 20, 362, 210, 36),
+        (BUAT_KUNCI, 3, Tombol, "Buat kunci", 240, 362, 140, 36),
+        (INFO_TIKTOK, 3, Kecil, "", 20, 408, 360, 34),
+        (130, 4, Tebal, "Sembunyikan bot", 20, 69, 200, 20),
+        (BOT, 4, Tombol, "", 258, 64, 122, 30),
+        (131, 4, Kecil, "Nightbot, StreamElements, dan bot umum lainnya.", 20, 96, 360, 18),
+        (132, 4, Tebal, "Sembunyikan kata", 20, 126, 200, 20),
+        (KATA_SEMBUNYI, 4, Isian, "", 20, 149, 360, 26),
+        (133, 4, Kecil, "Pisahkan dengan koma. Contoh: kata1, kata2", 20, 180, 360, 18),
+        (134, 4, Tebal, "Sorot kata", 20, 208, 200, 20),
+        (KATA_SOROT, 4, Isian, "", 20, 231, 360, 26),
+        (135, 4, Kecil, "Nama channel-mu otomatis disorot.", 20, 262, 360, 18),
+        (136, 4, Tebal, "Suara", 20, 298, 120, 20),
+        (SUARA, 4, Tombol, "Mati", 148, 292, 68, 30),
+        (SUARA + 1, 4, Tombol, "Penting", 222, 292, 80, 30),
+        (SUARA + 2, 4, Tombol, "Semua", 308, 292, 72, 30),
+        (137, 4, Kecil, "Suara ini bisa ikut terdengar di stream-mu.", 20, 329, 360, 18),
+        (SIMPAN_SARING, 4, Tombol, "Simpan", 20, 362, 210, 36),
+        (INFO_SARING, 4, Kecil, "", 20, 408, 360, 34),
         (70, 1, Tebal, "Gaya", 20, 70, 150, 20),
         (GELEMBUNG, 1, Tombol, "Gelembung", 170, 64, 102, 30),
         (PANEL, 1, Tombol, "Panel", 278, 64, 102, 30),
@@ -248,7 +302,7 @@ fn daftar_kontrol() -> Vec<Kontrol> {
             114,
             2,
             Teks,
-            "Bukan app resmi YouTube, Twitch, atau Kick. Chat bisa berhenti kalau mereka mengubah situsnya.",
+            "Bukan app resmi YouTube, Twitch, Kick, atau TikTok. Chat bisa berhenti kalau mereka mengubah situsnya.",
             20,
             222,
             360,
@@ -366,10 +420,11 @@ pub fn buka() -> Result<()> {
             gelap: false,
             kuas_latar: CreateSolidBrush(bgr(TERANG.latar)),
             kuas_isian: CreateSolidBrush(bgr(TERANG.isian)),
-            salah: [false; 3],
-            peran_ket: [Peran::Redup; 3],
+            salah: [false; 4],
+            peran_ket: [Peran::Redup; 5],
             peran_info: Peran::Redup,
             mengisi: true,
+            punya_kunci: kunci::baca().is_some(),
         }));
         for (id, _, jenis, teks, ..) in daftar_kontrol() {
             let (kelas, gaya) = match jenis {
@@ -377,6 +432,7 @@ pub fn buka() -> Result<()> {
                 Jenis::Tombol => (w!("BUTTON"), WS_TABSTOP | WINDOW_STYLE(BS_OWNERDRAW as u32)),
                 _ => (w!("STATIC"), WINDOW_STYLE(SS_NOPREFIX.0)),
             };
+            let gaya = if id == KUNCI { gaya | WINDOW_STYLE(ES_PASSWORD as u32) } else { gaya };
             let kontrol = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 kelas,
@@ -392,7 +448,7 @@ pub fn buka() -> Result<()> {
                 None,
             )?;
             if jenis == Jenis::Isian {
-                let batas = if id >= TOMBOL_TAMPIL { 1 } else { 200 };
+                let batas = if matches!(id, TOMBOL_TAMPIL | TOMBOL_GESER) { 1 } else { 250 };
                 SendMessageW(kontrol, EM_SETLIMITTEXT, Some(WPARAM(batas)), None);
             }
         }
@@ -474,9 +530,11 @@ fn pilih_tab(tab: i32) {
 fn isi_dari_setelan(hwnd: HWND) {
     let Some((s, _)) = jendela::salinan() else { return };
     ubah_isi(|isi| isi.mengisi = true);
-    for (i, p) in (0..).zip(PLATFORM) {
+    for (i, p) in (0..).zip(Platform::SEMUA) {
         tulis(hwnd, ISIAN + i, s.channel(p));
     }
+    tulis(hwnd, KATA_SEMBUNYI, &s.kata_sembunyi);
+    tulis(hwnd, KATA_SOROT, &s.kata_sorot);
     tulis(hwnd, TOMBOL_TAMPIL, &s.tombol_tampil.to_string());
     tulis(hwnd, TOMBOL_GESER, &s.tombol_geser.to_string());
     ubah_isi(|isi| isi.mengisi = false);
@@ -487,7 +545,7 @@ fn isi_dari_setelan(hwnd: HWND) {
 fn segarkan(hwnd: HWND) {
     terapkan_tema();
     let Some((s, status)) = jendela::salinan() else { return };
-    for (i, p) in (0..).zip(PLATFORM) {
+    for (i, p) in (0..).zip(Platform::SEMUA) {
         tulis(hwnd, LIHAT + i, if s.terlihat(p) { "Chat tampil" } else { "Chat sembunyi" });
         warnai(hwnd, LIHAT + i);
         if ISI.get().is_some_and(|isi| isi.salah[i as usize]) {
@@ -505,9 +563,15 @@ fn segarkan(hwnd: HWND) {
         };
         keterangan(hwnd, i as usize, warna, &teks);
     }
+    if punya_kunci() {
+        keterangan(hwnd, 4, Peran::Benar, "Kunci tersimpan di Windows. Isi lagi kalau mau diganti.");
+    } else {
+        keterangan(hwnd, 4, Peran::Redup, "Belum ada kunci. Klik Buat kunci, lalu tempel di sini.");
+    }
     tulis(hwnd, CHAT, if s.chat_aktif { "Aktif" } else { "Mati" });
     warnai(hwnd, CHAT);
-    for id in [GELEMBUNG, PANEL, TEMA, TEMA + 1, TEMA + 2] {
+    tulis(hwnd, BOT, if s.sembunyi_bot { "Aktif" } else { "Mati" });
+    for id in [BOT, SUARA, SUARA + 1, SUARA + 2, GELEMBUNG, PANEL, TEMA, TEMA + 1, TEMA + 2] {
         warnai(hwnd, id);
     }
     tulis(hwnd, HURUF + 2, &format!("{:.0}", s.huruf));
@@ -539,10 +603,14 @@ fn info(hwnd: HWND, id: i32, hasil: std::result::Result<&str, String>) {
     warnai(hwnd, id);
 }
 
+/// Menyimpan isian di tab yang sedang terbuka saja.
 fn simpan_channel(hwnd: HWND) {
+    let tiktok = ISI.get().is_some_and(|isi| isi.tab == 3);
+    let (awal, akhir, id_info) = if tiktok { (3, 4, INFO_TIKTOK) } else { (0, 3, INFO) };
     let mut nama = Vec::new();
     let mut pertama_salah = None;
-    for (i, p) in (0..).zip(PLATFORM) {
+    for i in awal..akhir {
+        let p = Platform::SEMUA[i as usize];
         match periksa_channel(p, &baca_teks(anak(hwnd, ISIAN + i))) {
             Ok(isi) => {
                 ubah_isi(|x| x.salah[i as usize] = false);
@@ -556,22 +624,75 @@ fn simpan_channel(hwnd: HWND) {
         }
     }
     if let Some(id) = pertama_salah {
-        info(hwnd, INFO, Err("Belum disimpan. Perbaiki tulisan merah dulu.".into()));
+        info(hwnd, id_info, Err("Belum disimpan. Perbaiki tulisan merah dulu.".into()));
         let _ = unsafe { SetFocus(Some(anak(hwnd, id))) };
         return;
     }
-    let hasil = jendela::ubah_setelan(true, |s| nama.into_iter().for_each(|(p, isi)| s.atur_channel(p, isi)));
-    isi_dari_setelan(hwnd);
-    info(hwnd, INFO, hasil.map(|()| "Tersimpan. Jendela ini boleh ditutup, overlay tetap jalan."));
+    if tiktok && let Err(salah) = simpan_kunci(hwnd, nama.iter().any(|(_, isi)| !isi.is_empty())) {
+        info(hwnd, id_info, Err(salah.into()));
+        let _ = unsafe { SetFocus(Some(anak(hwnd, KUNCI))) };
+        return;
+    }
+    let hasil = jendela::ubah_setelan(true, |s| nama.iter().for_each(|(p, isi)| s.atur_channel(*p, isi.clone())));
+    ubah_isi(|isi| isi.mengisi = true);
+    for (i, (_, isi)) in (awal..).zip(&nama) {
+        tulis(hwnd, ISIAN + i, isi);
+    }
+    ubah_isi(|isi| isi.mengisi = false);
+    segarkan(hwnd);
+    info(hwnd, id_info, hasil.map(|()| "Tersimpan. Jendela ini boleh ditutup, overlay tetap jalan."));
+}
+
+fn simpan_saring(hwnd: HWND) {
+    let isi = |id: i32| baca_teks(anak(hwnd, id)).trim().to_owned();
+    let (sembunyi, sorot) = (isi(KATA_SEMBUNYI), isi(KATA_SOROT));
+    let hasil = jendela::ubah_setelan(false, |s| (s.kata_sembunyi, s.kata_sorot) = (sembunyi, sorot));
+    info(hwnd, INFO_SARING, hasil.map(|()| "Tersimpan."));
+}
+
+/// Kotak kunci yang kosong berarti memakai kunci yang sudah tersimpan.
+fn simpan_kunci(hwnd: HWND, dipakai: bool) -> std::result::Result<(), &'static str> {
+    let isian = baca_teks(anak(hwnd, KUNCI));
+    if isian.trim().is_empty() {
+        return if dipakai && !punya_kunci() { Err("Isi kunci dulu. Belum punya? Klik Buat kunci.") } else { Ok(()) };
+    }
+    let kunci = kunci::periksa(&isian).ok_or("Kunci tidak benar. Salin ulang dari Euler Stream.")?;
+    kunci::simpan(kunci).map_err(|_| "Kunci tidak bisa disimpan di Windows.")?;
+    ubah_isi(|isi| {
+        isi.punya_kunci = true;
+        isi.mengisi = true;
+    });
+    tulis(hwnd, KUNCI, "");
+    ubah_isi(|isi| isi.mengisi = false);
+    Ok(())
+}
+
+fn punya_kunci() -> bool {
+    ISI.get().is_some_and(|isi| isi.punya_kunci)
+}
+
+fn hapus_kunci(hwnd: HWND) {
+    let hasil = kunci::hapus().map_err(|_| "Kunci tidak bisa dihapus dari Windows.".to_owned());
+    if hasil.is_ok() {
+        ubah_isi(|isi| isi.punya_kunci = false);
+        // Tanpa kunci, channel ini tidak bisa dipakai, jadi sambungannya ikut diputus.
+        let _ = jendela::ubah_setelan(false, |s| s.atur_channel(Platform::TikTok, String::new()));
+        isi_dari_setelan(hwnd);
+    }
+    info(hwnd, INFO_TIKTOK, hasil.map(|()| "Kunci dihapus dari PC ini. TikTok dimatikan."));
 }
 
 fn ubah(hwnd: HWND, kerja: impl FnOnce(&mut Setelan)) {
     let hasil = jendela::ubah_setelan(false, kerja);
     segarkan(hwnd);
-    if ISI.get().is_some_and(|isi| isi.tab == 1) {
-        info(hwnd, INFO_TAMPILAN, hasil.map(|()| ""));
-    } else if hasil.is_err() {
-        info(hwnd, INFO, hasil.map(|()| ""));
+    let id = match ISI.get().map(|isi| isi.tab) {
+        Some(1) => INFO_TAMPILAN,
+        Some(3) => INFO_TIKTOK,
+        Some(4) => INFO_SARING,
+        _ => INFO,
+    };
+    if id == INFO_TAMPILAN || hasil.is_err() {
+        info(hwnd, id, hasil.map(|()| ""));
     }
 }
 
@@ -594,11 +715,14 @@ fn perintah(hwnd: HWND, id: i32, kejadian: u32) {
             return;
         }
         match id {
-            ISIAN..=32 => {
+            ISIAN..=33 => {
                 ubah_isi(|isi| isi.salah[(id - ISIAN) as usize] = false);
                 tulis(hwnd, INFO, "");
+                tulis(hwnd, INFO_TIKTOK, "");
                 segarkan(hwnd);
             }
+            KUNCI => tulis(hwnd, INFO_TIKTOK, ""),
+            KATA_SEMBUNYI | KATA_SOROT => tulis(hwnd, INFO_SARING, ""),
             TOMBOL_TAMPIL | TOMBOL_GESER => ganti_tombol(hwnd, id),
             _ => {}
         }
@@ -614,12 +738,20 @@ fn perintah(hwnd: HWND, id: i32, kejadian: u32) {
         PILIHAN_HILANG[kini.saturating_add_signed(langkah).min(5)]
     };
     match id {
-        SIMPAN if ISI.get().is_some_and(|isi| isi.tab == 0) => simpan_channel(hwnd),
+        SIMPAN if ISI.get().is_some_and(|isi| isi.tab == 0 || isi.tab == 3) => simpan_channel(hwnd),
+        SIMPAN if ISI.get().is_some_and(|isi| isi.tab == 4) => simpan_saring(hwnd),
+        SIMPAN_SARING => simpan_saring(hwnd),
+        BOT => ubah(hwnd, |s| s.sembunyi_bot = !s.sembunyi_bot),
+        SUARA => ubah(hwnd, |s| s.suara = Suara::Mati),
+        124 => ubah(hwnd, |s| s.suara = Suara::Sorot),
+        125 => ubah(hwnd, |s| s.suara = Suara::Semua),
+        SIMPAN_TIKTOK => simpan_channel(hwnd),
+        HAPUS_KUNCI => hapus_kunci(hwnd),
         TUTUP => {
             let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
         }
-        TAB..=12 => pilih_tab(id - TAB),
-        LIHAT..=52 => ubah(hwnd, |s| s.balik_terlihat(PLATFORM[(id - LIHAT) as usize])),
+        TAB..=14 => pilih_tab(id - TAB),
+        LIHAT..=53 => ubah(hwnd, |s| s.balik_terlihat(Platform::SEMUA[(id - LIHAT) as usize])),
         CHAT => ubah(hwnd, |s| s.chat_aktif = !s.chat_aktif),
         GELEMBUNG => ubah(hwnd, |s| s.gaya = Gaya::Gelembung),
         PANEL => ubah(hwnd, |s| s.gaya = Gaya::Panel),
@@ -634,8 +766,12 @@ fn perintah(hwnd: HWND, id: i32, kejadian: u32) {
         89 => ubah(hwnd, |s| s.hilang_detik = geser_pilihan(s.hilang_detik, 1)),
         CONTOH => jendela::perintah(Perintah::Contoh),
         GESER => jendela::perintah(Perintah::Geser),
-        BUKA_GITHUB | DONASI => {
-            let link = if id == DONASI { LINK_DONASI } else { GITHUB };
+        BUKA_GITHUB | DONASI | BUAT_KUNCI => {
+            let link = match id {
+                DONASI => LINK_DONASI,
+                BUAT_KUNCI => LINK_KUNCI,
+                _ => GITHUB,
+            };
             unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(link), None, None, SW_SHOWNORMAL) };
         }
         _ => {}
@@ -647,16 +783,21 @@ fn gambar_tombol(isi: &Isi, d: &DRAWITEMSTRUCT) {
     let palet = isi.palet();
     let ditekan = d.itemState.0 & ODS_SELECTED.0 != 0;
     let setelan = jendela::salinan().map(|(s, _)| s).unwrap_or_default();
-    let tab = (TAB..=TAB + 2).contains(&id);
-    let utama = matches!(id, SIMPAN | CONTOH | BUKA_GITHUB) || (tab && id == TAB + isi.tab);
+    let tab = (TAB..=TAB + 4).contains(&id);
+    let utama =
+        matches!(id, SIMPAN | SIMPAN_TIKTOK | SIMPAN_SARING | CONTOH | BUKA_GITHUB) || (tab && id == TAB + isi.tab);
     let terpilih = match id {
         CHAT => setelan.chat_aktif,
+        BOT => setelan.sembunyi_bot,
+        SUARA => setelan.suara == Suara::Mati,
+        124 => setelan.suara == Suara::Sorot,
+        125 => setelan.suara == Suara::Semua,
         GELEMBUNG => setelan.gaya == Gaya::Gelembung,
         PANEL => setelan.gaya == Gaya::Panel,
         TEMA => setelan.tema == Tema::Otomatis,
         97 => setelan.tema == Tema::Terang,
         98 => setelan.tema == Tema::Gelap,
-        LIHAT..=52 => setelan.terlihat(PLATFORM[(id - LIHAT) as usize]),
+        LIHAT..=53 => setelan.terlihat(Platform::SEMUA[(id - LIHAT) as usize]),
         _ => false,
     };
     let latar = match (utama, ditekan) {
@@ -740,8 +881,8 @@ extern "system" fn proses(hwnd: HWND, pesan: u32, w: WPARAM, l: LPARAM) -> LRESU
             let hdc = HDC(w.0 as *mut _);
             let id = GetDlgCtrlID(HWND(l.0 as *mut _));
             let warna = match id {
-                KET..=42 => isi.palet().warna(isi.peran_ket[(id - KET) as usize]),
-                INFO | INFO_TAMPILAN => isi.palet().warna(isi.peran_info),
+                KET..=44 => isi.palet().warna(isi.peran_ket[(id - KET) as usize]),
+                INFO | INFO_TAMPILAN | INFO_TIKTOK | INFO_SARING => isi.palet().warna(isi.peran_info),
                 _ => isi.palet().teks,
             };
             let isian = pesan == WM_CTLCOLOREDIT;

@@ -2,7 +2,7 @@
 //! (login resmi + EventSub) menyusul setelah versi 0.1.
 
 use super::{Hasil, Salah, Saluran, Sambungan, nama_dari_alamat};
-use crate::pesan::{Jenis, Kejadian, Pesan, Platform, Potongan, Status, baca_warna};
+use crate::pesan::{Hapus, Jenis, Kejadian, Pesan, Platform, Potongan, Status, baca_warna};
 
 const ALAMAT: &str = "wss://irc-ws.chat.twitch.tv:443";
 
@@ -25,6 +25,8 @@ pub fn jalan(saluran: &Saluran, channel: &str) -> Hasil<()> {
                 _ => {
                     if let Some(pesan) = irc.pesan() {
                         saluran.kejadian(Kejadian::Pesan(pesan))?;
+                    } else if let Some(hapus) = irc.hapus() {
+                        saluran.kejadian(Kejadian::Hapus(Platform::Twitch, hapus))?;
                     }
                 }
             }
@@ -68,6 +70,16 @@ impl<'a> Baris<'a> {
             .map(|(_, nilai)| nilai)
     }
 
+    /// Moderator menghapus pesan, memblokir akun, atau membersihkan chat.
+    fn hapus(&self) -> Option<Hapus> {
+        match self.perintah {
+            "CLEARMSG" => Some(Hapus::Pesan(self.tag("target-msg-id")?.to_owned())),
+            "CLEARCHAT" if self.isi.is_empty() => Some(Hapus::Semua),
+            "CLEARCHAT" => Some(Hapus::Pengirim(self.tag("target-user-id")?.to_owned())),
+            _ => None,
+        }
+    }
+
     fn pesan(&self) -> Option<Pesan> {
         // Pesan dari channel lain saat siaran bersama tidak ditampilkan dobel.
         if let (Some(asal), Some(sini)) = (self.tag("source-room-id"), self.tag("room-id"))
@@ -107,11 +119,13 @@ impl<'a> Baris<'a> {
         Some(Pesan {
             platform: Platform::Twitch,
             id: self.tag("id")?.to_owned(),
+            pengirim: self.tag("user-id").unwrap_or("").to_owned(),
             nama,
             warna: self.tag("color").and_then(baca_warna),
             isi,
             jenis,
             jumlah,
+            sorot: false,
         })
     }
 }
@@ -188,6 +202,21 @@ mod tests {
             "@id=a4;display-name=Uji;msg-id=subgift;msg-param-community-gift-id=9 :tmi.twitch.tv USERNOTICE #uji";
         assert_eq!(urai(total).unwrap().jumlah.as_deref(), Some("5 gift sub"));
         assert!(urai(satuan).is_none());
+    }
+
+    #[test]
+    fn hapusan_moderator() {
+        let h = |baris: &str| Baris::urai(baris).unwrap().hapus();
+        assert_eq!(
+            h("@login=uji;target-msg-id=a1 :tmi.twitch.tv CLEARMSG #uji :isi lama"),
+            Some(Hapus::Pesan("a1".into()))
+        );
+        assert_eq!(
+            h("@ban-duration=600;room-id=1;target-user-id=77 :tmi.twitch.tv CLEARCHAT #uji :nakal"),
+            Some(Hapus::Pengirim("77".into()))
+        );
+        assert_eq!(h("@room-id=1 :tmi.twitch.tv CLEARCHAT #uji"), Some(Hapus::Semua));
+        assert_eq!(h(":tmi.twitch.tv CLEARCHAT #uji :nakal"), None);
     }
 
     #[test]

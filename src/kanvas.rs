@@ -239,17 +239,18 @@ pub enum ZonaRiwayat {
 
 const TINGGI_TAB: f32 = 36.0;
 const TINGGI_KE_BAWAH: f32 = 32.0;
-const DAFTAR_TAB: [(Option<Platform>, &str); 4] = [
+pub const DAFTAR_TAB: [(Option<Platform>, &str); 5] = [
     (None, "Semua"),
     (Some(Platform::YouTube), "YouTube"),
     (Some(Platform::Twitch), "Twitch"),
     (Some(Platform::Kick), "Kick"),
+    (Some(Platform::TikTok), "TikTok"),
 ];
 
 pub fn zona_riwayat(x: f32, y: f32, lebar: f32, tinggi: f32, gulir: f32) -> ZonaRiwayat {
     if y < TINGGI_TAB {
-        let i = (x / lebar * 4.0).clamp(0.0, 3.0) as usize;
-        ZonaRiwayat::Tab(DAFTAR_TAB[i].0)
+        let i = (x / lebar * DAFTAR_TAB.len() as f32).max(0.0) as usize;
+        ZonaRiwayat::Tab(DAFTAR_TAB[i.min(DAFTAR_TAB.len() - 1)].0)
     } else if gulir > 0.0 && y > tinggi - TINGGI_KE_BAWAH {
         ZonaRiwayat::KeBawah
     } else {
@@ -589,6 +590,9 @@ impl Kanvas {
             if !biasa {
                 let area = kotak(ISI_X - 4.0, atas + 1.0, t.lebar - ISI_X + 4.0, atas + tinggi_baris(tata) - 1.0);
                 self.isi_kotak(area, 6.0, KUNING, 1.0);
+            } else if pesan.sorot {
+                let area = kotak(ISI_X - 5.0, atas + 1.0, t.lebar - ISI_X + 5.0, atas + tinggi_baris(tata) - 1.0);
+                self.bingkai(area, 6.0, 1.0);
             }
             let rgb = if biasa { PUTIH_KERTAS } else { HITAM };
             hasil = hasil.and(self.gambar_teks(pesan.platform, tata, ISI_X, atas + ISI_Y, rgb, 1.0));
@@ -609,7 +613,7 @@ impl Kanvas {
         }
         unsafe { self.konteks.PopAxisAlignedClip() };
 
-        let lebar_tab = t.lebar / 4.0;
+        let lebar_tab = t.lebar / DAFTAR_TAB.len() as f32;
         for (i, (tab, nama)) in DAFTAR_TAB.into_iter().enumerate() {
             let kiri = i as f32 * lebar_tab;
             let area = kotak(kiri, 0.0, kiri + lebar_tab, TINGGI_TAB);
@@ -672,6 +676,10 @@ impl Kanvas {
             } else if !panel {
                 self.isi_kotak(latar, 8.0, HITAM, s.gelap * alfa);
             }
+            if pesan.sorot {
+                let tepi = kotak(latar.left + 1.0, latar.top + 1.0, latar.right - 1.0, latar.bottom - 1.0);
+                self.bingkai(tepi, 7.0, alfa);
+            }
             self.gambar_teks(
                 pesan.platform,
                 tata,
@@ -699,6 +707,15 @@ impl Kanvas {
             self.kuas.SetColor(&warna(rgb, alfa));
             self.konteks
                 .FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: area, radiusX: sudut, radiusY: sudut }, &self.kuas);
+        }
+    }
+
+    /// Garis kuning untuk pesan yang disorot.
+    fn bingkai(&self, area: D2D_RECT_F, sudut: f32, alfa: f32) {
+        unsafe {
+            self.kuas.SetColor(&warna(KUNING, alfa));
+            let bentuk = D2D1_ROUNDED_RECT { rect: area, radiusX: sudut, radiusY: sudut };
+            self.konteks.DrawRoundedRectangle(&bentuk, &self.kuas, 2.0, None);
         }
     }
 
@@ -754,6 +771,7 @@ impl Kanvas {
             Platform::YouTube => (0xE0202B, 0xFFFFFF),
             Platform::Twitch => (0x7A3BE0, 0xFFFFFF),
             Platform::Kick => (0x53FC18, HITAM),
+            Platform::TikTok => (0x25F4EE, HITAM),
         };
         let garis = |x1, y1, x2, y2| unsafe {
             self.konteks.DrawLine(Vector2 { x: x1, y: y1 }, Vector2 { x: x2, y: y2 }, &self.kuas, 2.0, None);
@@ -772,6 +790,13 @@ impl Kanvas {
                     garis(7.0, 3.5, 7.0, 11.5);
                     garis(13.0, 3.5, 8.0, 7.5);
                     garis(8.0, 7.5, 13.0, 11.5);
+                }
+                // Not balok sederhana.
+                Platform::TikTok => {
+                    garis(11.0, 3.0, 11.0, 10.5);
+                    garis(11.0, 3.5, 14.5, 6.0);
+                    let kepala = Vector2 { x: 9.0, y: 10.5 };
+                    self.konteks.FillEllipse(&D2D1_ELLIPSE { point: kepala, radiusX: 2.8, radiusY: 2.2 }, &self.kuas);
                 }
             }
             self.konteks.SetTransform(&Matrix3x2::identity());
@@ -833,8 +858,8 @@ mod tests {
     #[test]
     fn zona_jendela_chat() {
         assert_eq!(zona_riwayat(5.0, 5.0, 400.0, 600.0, 0.0), ZonaRiwayat::Tab(None));
-        assert_eq!(zona_riwayat(399.9, 5.0, 400.0, 600.0, 0.0), ZonaRiwayat::Tab(Some(Platform::Kick)));
-        assert_eq!(zona_riwayat(500.0, 5.0, 400.0, 600.0, 0.0), ZonaRiwayat::Tab(Some(Platform::Kick)));
+        assert_eq!(zona_riwayat(399.9, 5.0, 400.0, 600.0, 0.0), ZonaRiwayat::Tab(Some(Platform::TikTok)));
+        assert_eq!(zona_riwayat(500.0, 5.0, 400.0, 600.0, 0.0), ZonaRiwayat::Tab(Some(Platform::TikTok)));
         assert_eq!(zona_riwayat(5.0, 595.0, 400.0, 600.0, 0.0), ZonaRiwayat::Isi);
         assert_eq!(zona_riwayat(5.0, 595.0, 400.0, 600.0, 9.0), ZonaRiwayat::KeBawah);
     }

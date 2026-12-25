@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{Hasil, Salah, Saluran, badan, klien_http};
-use crate::pesan::{Jenis, Kejadian, Pesan, Platform, Potongan, Status};
+use crate::pesan::{Hapus, Jenis, Kejadian, Pesan, Platform, Potongan, Status};
 
 const AGEN: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:138.0) Gecko/20100101 Firefox/138.0";
 const VERSI_WEB: &str = "2.20250620.01.00";
@@ -48,6 +48,8 @@ pub fn jalan(saluran: &Saluran, channel: &str) -> Hasil<()> {
         for aksi in isi["actions"].as_array().into_iter().flatten() {
             if let Some(pesan) = urai(&aksi["addChatItemAction"]["item"]) {
                 saluran.kejadian(Kejadian::Pesan(pesan))?;
+            } else if let Some(hapus) = hapusan(aksi) {
+                saluran.kejadian(Kejadian::Hapus(Platform::YouTube, hapus))?;
             }
         }
         let berikut = isi["continuations"][0].as_object().and_then(|o| o.values().next()).unwrap_or(&Value::Null);
@@ -133,6 +135,15 @@ fn cari_video(klien: &ureq::Agent, channel: &str) -> Hasil<String> {
         .ok_or(Salah::BelumLive)
 }
 
+/// Pesan yang dihapus, atau semua pesan dari akun yang diblokir.
+fn hapusan(aksi: &Value) -> Option<Hapus> {
+    let ambil = |nama: [&str; 2], isi: &str| nama.iter().find_map(|n| aksi[*n][isi].as_str()).map(str::to_owned);
+    ambil(["removeChatItemAction", "markChatItemAsDeletedAction"], "targetItemId").map(Hapus::Pesan).or_else(|| {
+        ambil(["removeChatItemByAuthorAction", "markChatItemsByAuthorAsDeletedAction"], "externalChannelId")
+            .map(Hapus::Pengirim)
+    })
+}
+
 fn urai(item: &Value) -> Option<Pesan> {
     let (jenis_yt, isi) = item.as_object()?.iter().next()?;
     let nama = |v: &Value| v["authorName"]["simpleText"].as_str().unwrap_or("?").trim_start_matches('@').to_owned();
@@ -157,11 +168,13 @@ fn urai(item: &Value) -> Option<Pesan> {
     Some(Pesan {
         platform: Platform::YouTube,
         id: isi["id"].as_str()?.to_owned(),
+        pengirim: isi["authorExternalChannelId"].as_str().unwrap_or("").to_owned(),
         nama: penulis,
         warna: None,
         isi: potongan,
         jenis,
         jumlah,
+        sorot: false,
     })
 }
 
@@ -227,6 +240,16 @@ mod tests {
         assert_eq!((p.nama.as_str(), p.jenis, p.jumlah.as_deref()), ("Andi Contoh", Jenis::Donasi, Some("Rp20.000")));
         assert_eq!(p.isi[0], Potongan::Teks("semangat 😀".into()));
         assert!(matches!(&p.isi[1], Potongan::Emote { nama, .. } if nama == "_uji"));
+    }
+
+    #[test]
+    fn hapusan_moderator() {
+        assert_eq!(hapusan(&json!({"removeChatItemAction": {"targetItemId": "y1"}})), Some(Hapus::Pesan("y1".into())));
+        assert_eq!(
+            hapusan(&json!({"removeChatItemByAuthorAction": {"externalChannelId": "UCuji"}})),
+            Some(Hapus::Pengirim("UCuji".into()))
+        );
+        assert_eq!(hapusan(&json!({"lain": 1})), None);
     }
 
     #[test]

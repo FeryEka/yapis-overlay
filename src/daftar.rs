@@ -3,7 +3,8 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use crate::pesan::{Jenis, Pesan, Platform, Potongan};
+use crate::pesan::{Hapus, Jenis, Pesan, Platform, Potongan};
+use crate::saring::Saring;
 
 const MAKSIMAL: usize = 100;
 const LAMA_PUDAR: Duration = Duration::from_secs(3);
@@ -118,6 +119,30 @@ impl<T> Daftar<T> {
         self.entri.retain(|e| e.pesan.platform != platform);
     }
 
+    /// Mengikuti moderator. Mengembalikan true kalau ada yang hilang.
+    pub fn hapus(&mut self, platform: Platform, hapus: &Hapus) -> bool {
+        let lama = self.entri.len();
+        self.entri.retain(|e| {
+            let kena = match hapus {
+                Hapus::Pesan(id) => e.pesan.id == *id,
+                Hapus::Pengirim(id) => !id.is_empty() && e.pesan.pengirim == *id,
+                // Membersihkan chat tidak menghapus donasi yang mungkin belum terbaca.
+                Hapus::Semua => e.pesan.jenis == Jenis::Chat,
+            };
+            e.pesan.platform != platform || !kena
+        });
+        lama != self.entri.len()
+    }
+
+    /// Menerapkan saringan baru ke pesan yang sudah ada.
+    pub fn saring(&mut self, saring: &Saring) {
+        self.entri.retain_mut(|e| {
+            e.tata = None;
+            e.pesan.sorot = false;
+            saring.terapkan(&mut e.pesan)
+        });
+    }
+
     /// Hitung ulang hanya pesan yang memakai emote ini.
     pub fn lupakan_tata_emote(&mut self, alamat: &str) {
         for entri in &mut self.entri {
@@ -144,11 +169,13 @@ mod tests {
         Pesan {
             platform: Platform::Twitch,
             id: id.to_string(),
+            pengirim: format!("p{}", id % 2),
             nama: "uji".into(),
             warna: None,
             isi: vec![],
             jenis,
             jumlah: None,
+            sorot: false,
         }
     }
 
@@ -171,6 +198,23 @@ mod tests {
         for (hilang, harap) in [(10, 30), (30, 30), (60, 60)] {
             assert_eq!(d.entri[0].lama_tampil(Duration::from_secs(hilang)), Duration::from_secs(harap));
         }
+    }
+
+    #[test]
+    fn mengikuti_moderator() {
+        let (mut d, t) = (Daftar::<()>::default(), Instant::now());
+        for i in 0..6 {
+            d.tambah(pesan(i, if i == 5 { Jenis::Donasi } else { Jenis::Chat }), t);
+        }
+        let tw = Platform::Twitch;
+        assert!(!d.hapus(Platform::Kick, &Hapus::Pesan("1".into())));
+        assert!(!d.hapus(tw, &Hapus::Pengirim("".into())));
+        assert!(d.hapus(tw, &Hapus::Pesan("1".into())));
+        assert!(!d.tambah(pesan(1, Jenis::Chat), t), "pesan terhapus tidak boleh kembali");
+        assert!(d.hapus(tw, &Hapus::Pengirim("p0".into())));
+        assert_eq!(d.jumlah(), 2);
+        assert!(d.hapus(tw, &Hapus::Semua));
+        assert_eq!(d.entri[0].pesan.jenis, Jenis::Donasi);
     }
 
     #[test]

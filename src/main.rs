@@ -3,6 +3,7 @@
 mod jendela;
 mod jendela_chat;
 mod jendela_setelan;
+mod suara;
 mod tray;
 
 fn main() {

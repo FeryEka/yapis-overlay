@@ -26,6 +26,16 @@ pub enum Tema {
     Gelap,
 }
 
+/// Kapan app berbunyi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Suara {
+    Mati,
+    /// Pesan yang disorot, donasi, sub, dan gift.
+    Sorot,
+    Semua,
+}
+
 /// Letak jendela dalam piksel layar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kotak {
@@ -41,10 +51,17 @@ pub struct Setelan {
     pub youtube: String,
     pub twitch: String,
     pub kick: String,
+    pub tiktok: String,
     /// Chat platform ini terlihat di overlay. Kalau dimatikan, sambungannya tetap jalan.
     pub youtube_tampil: bool,
     pub twitch_tampil: bool,
     pub kick_tampil: bool,
+    pub tiktok_tampil: bool,
+    pub sembunyi_bot: bool,
+    /// Dipisah koma.
+    pub kata_sembunyi: String,
+    pub kata_sorot: String,
+    pub suara: Suara,
     /// Huruf setelah Ctrl+Alt.
     pub tombol_tampil: char,
     pub tombol_geser: char,
@@ -72,9 +89,15 @@ impl Default for Setelan {
             youtube: String::new(),
             twitch: String::new(),
             kick: String::new(),
+            tiktok: String::new(),
             youtube_tampil: true,
             twitch_tampil: true,
             kick_tampil: true,
+            tiktok_tampil: true,
+            sembunyi_bot: true,
+            kata_sembunyi: String::new(),
+            kata_sorot: String::new(),
+            suara: Suara::Mati,
             tombol_tampil: 'O',
             tombol_geser: 'L',
             gaya: Gaya::Gelembung,
@@ -98,6 +121,7 @@ impl Setelan {
             Platform::YouTube => &self.youtube,
             Platform::Twitch => &self.twitch,
             Platform::Kick => &self.kick,
+            Platform::TikTok => &self.tiktok,
         }
     }
 
@@ -106,6 +130,7 @@ impl Setelan {
             Platform::YouTube => &mut self.youtube,
             Platform::Twitch => &mut self.twitch,
             Platform::Kick => &mut self.kick,
+            Platform::TikTok => &mut self.tiktok,
         } = nama;
     }
 
@@ -114,6 +139,7 @@ impl Setelan {
             Platform::YouTube => self.youtube_tampil,
             Platform::Twitch => self.twitch_tampil,
             Platform::Kick => self.kick_tampil,
+            Platform::TikTok => self.tiktok_tampil,
         }
     }
 
@@ -122,6 +148,7 @@ impl Setelan {
             Platform::YouTube => &mut self.youtube_tampil,
             Platform::Twitch => &mut self.twitch_tampil,
             Platform::Kick => &mut self.kick_tampil,
+            Platform::TikTok => &mut self.tiktok_tampil,
         };
         *isi = !*isi;
     }
