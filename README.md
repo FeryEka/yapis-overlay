@@ -4,7 +4,7 @@ Chat live di atas game, untuk streamer yang cuma punya satu layar. Ringan, grati
 
 *Lightweight live chat overlay for single-monitor streamers (Windows). YouTube, Twitch, and Kick in one list, click-through, hidden from OBS.*
 
-**[Unduh](https://github.com/FeryEka/yapis-overlay/releases)** · [Cara pakai](#cara-pakai) · [Privasi](#privasi-dan-keamanan) · [Lapor masalah](https://github.com/FeryEka/yapis-overlay/issues)
+**[Unduh](https://github.com/FeryEka/yapis-overlay/releases)** · [Cara pakai](#cara-pakai) · [Privasi](#privasi-dan-keamanan) · [Lapor masalah](https://github.com/FeryEka/yapis-overlay/issues) · [Donasi](https://tako.id/Rykara)
 
 | Overlay di atas game | Jendela chat terpisah | Setelan |
 |---|---|---|
@@ -74,6 +74,10 @@ Butuh Rust dan Visual Studio Build Tools (C++).
 ```
 cargo build --release
 ```
+
+## Dukung
+
+Yapis Overlay gratis. Kalau app ini membantu, kamu bisa donasi lewat [tako.id/Rykara](https://tako.id/Rykara). Terima kasih!
 
 ## Lisensi
 
