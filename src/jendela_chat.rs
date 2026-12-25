@@ -22,6 +22,7 @@ use crate::jendela;
 
 const KELAS: PCWSTR = w!("YapisChat");
 const TIMER_GAMBAR: usize = 1;
+const TIMER_TEREKAM: usize = 2;
 const JARAK_GAMBAR: Duration = Duration::from_millis(100);
 const MAKSIMAL: usize = 500;
 const LEBAR_MINIMAL: i32 = 300;
@@ -29,6 +30,7 @@ const TINGGI_MINIMAL: i32 = 240;
 
 pub struct Chat {
     hwnd: HWND,
+    isi: HWND,
     kanvas: Option<Kanvas>,
     minta_emote: Sender<String>,
     daftar: Daftar<Tata>,
@@ -59,10 +61,10 @@ impl Chat {
             });
             let k = jendela::kotak_di_layar(setelan.chat);
             let hwnd = CreateWindowExW(
-                WS_EX_NOREDIRECTIONBITMAP,
+                WINDOW_EX_STYLE(0),
                 KELAS,
                 w!("Chat - Yapis Overlay"),
-                WS_OVERLAPPEDWINDOW,
+                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                 k.x,
                 k.y,
                 k.lebar,
@@ -73,14 +75,34 @@ impl Chat {
                 None,
             )?;
             // Sama seperti overlay: hanya streamer yang melihat.
-            if !jendela::BOLEH_TEREKAM.load(Ordering::Relaxed) {
-                let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+            let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+            if jendela::BOLEH_TEREKAM.load(Ordering::Relaxed) {
+                // Dibuka seperti aslinya dulu, baru dilepas supaya tes bisa memotretnya.
+                SetTimer(Some(hwnd), TIMER_TEREKAM, 2000, None);
             }
+            // Chat digambar di jendela anak tanpa bingkai. Kalau langsung di jendela ini, Windows bisa salah
+            // menghitung bingkainya saat disembunyikan dari rekaman, dan isinya naik menutupi bilah judul.
+            // Anak ini nonaktif supaya klik diteruskan ke jendela induk.
+            let isi = CreateWindowExW(
+                WS_EX_NOREDIRECTIONBITMAP,
+                w!("STATIC"),
+                None,
+                WS_CHILD | WS_VISIBLE | WS_DISABLED,
+                0,
+                0,
+                1,
+                1,
+                Some(hwnd),
+                None,
+                Some(modul.into()),
+                None,
+            )?;
             let gelap = BOOL::from(true);
             let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const gelap).cast(), 4);
 
             let mut chat = Self {
                 hwnd,
+                isi,
                 kanvas: None,
                 minta_emote,
                 daftar: Daftar::baru(MAKSIMAL),
@@ -170,12 +192,15 @@ impl Chat {
     fn buat_kanvas(&mut self) {
         self.daftar.lupakan_tata();
         self.kanvas = None;
-        self.kanvas = Kanvas::baru(self.hwnd, self.skala, &self.ukuran, self.minta_emote.clone()).ok();
+        self.kanvas = Kanvas::baru(self.isi, self.skala, &self.ukuran, self.minta_emote.clone()).ok();
     }
 
     fn baca_ukuran(&mut self) {
         let mut r = RECT::default();
-        let _ = unsafe { GetClientRect(self.hwnd, &mut r) };
+        unsafe {
+            let _ = GetClientRect(self.hwnd, &mut r);
+            let _ = SetWindowPos(self.isi, None, 0, 0, r.right, r.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
         self.ukuran.lebar = (r.right as f32 / self.skala).max(1.0);
         self.ukuran.tinggi = (r.bottom as f32 / self.skala).max(1.0);
     }
@@ -256,6 +281,10 @@ fn dengan_chat(kerja: impl FnOnce(&mut Chat)) {
 extern "system" fn proses(hwnd: HWND, pesan: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match pesan {
         WM_ERASEBKGND => return LRESULT(1),
+        WM_TIMER if w.0 == TIMER_TEREKAM => unsafe {
+            let _ = KillTimer(Some(hwnd), w.0);
+            let _ = SetWindowDisplayAffinity(hwnd, WDA_NONE);
+        },
         WM_TIMER => {
             let _ = unsafe { KillTimer(Some(hwnd), w.0) };
             jendela::dengan_app(|app| {

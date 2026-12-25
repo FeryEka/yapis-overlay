@@ -49,7 +49,7 @@ App ini belum punya tanda tangan digital, jadi SmartScreen bisa muncul. Unduh ha
 Get-FileHash .\nama-file.exe
 ```
 
-File exe v0.2.0 dibuat di PC pembuat app dari kode di repo ini, bukan oleh GitHub. Kalau ragu, kamu bisa [membuatnya sendiri dari kode](#membuat-dari-kode).
+File exe versi 0.2 dibuat di PC pembuat app dari kode di repo ini, bukan oleh GitHub. Kalau ragu, kamu bisa [membuatnya sendiri dari kode](#membuat-dari-kode).
 
 ## Privasi dan keamanan
 
