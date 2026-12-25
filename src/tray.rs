@@ -13,12 +13,13 @@ pub enum Perintah {
     Geser = 1,
     Tampil,
     Contoh,
+    Chat,
     Setelan,
     Keluar,
 }
 
 impl Perintah {
-    const SEMUA: [Self; 5] = [Self::Geser, Self::Tampil, Self::Contoh, Self::Setelan, Self::Keluar];
+    const SEMUA: [Self; 6] = [Self::Geser, Self::Tampil, Self::Contoh, Self::Chat, Self::Setelan, Self::Keluar];
 }
 
 pub struct Tray {
@@ -86,7 +87,7 @@ impl Drop for Tray {
 
 /// Menampilkan menu dan menunggu pilihan. Jangan dipanggil sambil memegang data aplikasi,
 /// karena Windows tetap mengirim pesan lain selama menu terbuka.
-pub fn menu(hwnd: HWND, geser: bool, tampil: bool, tombol: (char, char)) -> Option<Perintah> {
+pub fn menu(hwnd: HWND, geser: bool, tampil: bool, chat: bool, tombol: (char, char)) -> Option<Perintah> {
     let (o, l) = tombol;
     let pilihan = |p| match p {
         Perintah::Geser if geser => format!("Kunci overlay\tCtrl+Alt+{l}"),
@@ -94,6 +95,8 @@ pub fn menu(hwnd: HWND, geser: bool, tampil: bool, tombol: (char, char)) -> Opti
         Perintah::Tampil if tampil => format!("Sembunyikan\tCtrl+Alt+{o}"),
         Perintah::Tampil => format!("Tampilkan\tCtrl+Alt+{o}"),
         Perintah::Contoh => "Tampilkan pesan contoh".into(),
+        Perintah::Chat if chat => "Tutup jendela chat".into(),
+        Perintah::Chat => "Buka jendela chat".into(),
         Perintah::Setelan => "Setelan".into(),
         Perintah::Keluar => "Keluar".into(),
     };

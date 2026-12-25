@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod jendela;
+mod jendela_chat;
 mod jendela_setelan;
 mod tray;
 

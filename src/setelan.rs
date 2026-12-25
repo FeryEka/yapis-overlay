@@ -26,6 +26,15 @@ pub enum Tema {
     Gelap,
 }
 
+/// Letak jendela dalam piksel layar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Kotak {
+    pub x: i32,
+    pub y: i32,
+    pub lebar: i32,
+    pub tinggi: i32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Setelan {
@@ -41,6 +50,9 @@ pub struct Setelan {
     pub tombol_geser: char,
     pub gaya: Gaya,
     pub tema: Tema,
+    /// Jendela chat terpisah sedang dipakai.
+    pub chat_aktif: bool,
+    pub chat: Kotak,
     pub huruf: f32,
     /// Gelap latar, 0 sampai 1.
     pub gelap: f32,
@@ -67,6 +79,8 @@ impl Default for Setelan {
             tombol_geser: 'L',
             gaya: Gaya::Gelembung,
             tema: Tema::Otomatis,
+            chat_aktif: false,
+            chat: Kotak { x: 420, y: 120, lebar: 380, tinggi: 600 },
             huruf: 16.0,
             gelap: 0.7,
             hilang_detik: 30,
@@ -143,8 +157,8 @@ impl Setelan {
             Err(salah) if salah.kind() == io::ErrorKind::NotFound => self.clone(),
             lain => lain?,
         };
-        let Self { gelap, x, y, lebar, tinggi, .. } = *self;
-        Self { gelap, x, y, lebar, tinggi, ..dasar }.simpan(jalur)
+        let Self { gelap, x, y, lebar, tinggi, chat, chat_aktif, .. } = *self;
+        Self { gelap, x, y, lebar, tinggi, chat, chat_aktif, ..dasar }.simpan(jalur)
     }
 
     pub fn simpan(&self, jalur: &Path) -> io::Result<()> {

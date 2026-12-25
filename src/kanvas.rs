@@ -217,6 +217,55 @@ pub struct Tampilan<'a> {
     pub hilang: Option<Duration>,
 }
 
+/// Isi jendela chat terpisah.
+pub struct TampilanRiwayat<'a> {
+    pub lebar: f32,
+    pub tinggi: f32,
+    pub huruf: f32,
+    pub daftar: &'a mut Daftar<Tata>,
+    /// `None` berarti semua platform.
+    pub tab: Option<Platform>,
+    pub gulir: &'a mut f32,
+    pub nomor_terlihat: &'a mut u64,
+    pub status: &'a [(Platform, Status)],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZonaRiwayat {
+    Tab(Option<Platform>),
+    KeBawah,
+    Isi,
+}
+
+const TINGGI_TAB: f32 = 36.0;
+const TINGGI_KE_BAWAH: f32 = 32.0;
+const DAFTAR_TAB: [(Option<Platform>, &str); 4] = [
+    (None, "Semua"),
+    (Some(Platform::YouTube), "YouTube"),
+    (Some(Platform::Twitch), "Twitch"),
+    (Some(Platform::Kick), "Kick"),
+];
+
+pub fn zona_riwayat(x: f32, y: f32, lebar: f32, tinggi: f32, gulir: f32) -> ZonaRiwayat {
+    if y < TINGGI_TAB {
+        let i = (x / lebar * 4.0).clamp(0.0, 3.0) as usize;
+        ZonaRiwayat::Tab(DAFTAR_TAB[i].0)
+    } else if gulir > 0.0 && y > tinggi - TINGGI_KE_BAWAH {
+        ZonaRiwayat::KeBawah
+    } else {
+        ZonaRiwayat::Isi
+    }
+}
+
+fn tampilan_status(status: &Status) -> (u32, String) {
+    match status {
+        Status::Menyambung => (JINGGA, "menyambung".to_owned()),
+        Status::Tersambung => (HIJAU, "tersambung".to_owned()),
+        Status::BelumLive => (JINGGA, "belum live".to_owned()),
+        Status::Gagal(sebab) => (MERAH, format!("gagal, {sebab}")),
+    }
+}
+
 pub struct Kanvas {
     rantai: IDXGISwapChain1,
     konteks: ID2D1DeviceContext,
@@ -452,25 +501,128 @@ impl Kanvas {
 
     pub fn gambar(&mut self, t: &mut Tampilan) -> Result<()> {
         let sekarang = Instant::now();
-        if self.huruf != t.setelan.huruf {
-            self.huruf = t.setelan.huruf;
-            self.format = buat_format(&self.tulis, self.huruf)?;
-            t.daftar.lupakan_tata();
+        self.atur_huruf(t.setelan.huruf, t.daftar)?;
+        self.di_permukaan(warna(0, 0.0), |kanvas| kanvas.gambar_isi(t, sekarang))
+    }
+
+    fn atur_huruf(&mut self, huruf: f32, daftar: &mut Daftar<Tata>) -> Result<()> {
+        if self.huruf != huruf {
+            self.huruf = huruf;
+            self.format = buat_format(&self.tulis, huruf)?;
+            daftar.lupakan_tata();
         }
+        Ok(())
+    }
+
+    fn di_permukaan(&mut self, latar: D2D1_COLOR_F, isi: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
         unsafe {
             let permukaan: IDXGISurface = self.rantai.GetBuffer(0)?;
             let bitmap = self.konteks.CreateBitmapFromDxgiSurface(&permukaan, None)?;
             self.konteks.SetTarget(&bitmap);
             self.konteks.SetDpi(96.0 * self.skala, 96.0 * self.skala);
             self.konteks.BeginDraw();
-            self.konteks.Clear(Some(&warna(0, 0.0)));
-            let isi = self.gambar_isi(t, sekarang);
+            self.konteks.Clear(Some(&latar));
+            let isi = isi(self);
             let akhir = self.konteks.EndDraw(None, None);
             self.konteks.SetTarget(None);
             isi?;
             akhir?;
             self.rantai.Present(0, DXGI_PRESENT(0)).ok()
         }
+    }
+
+    pub fn gambar_riwayat(&mut self, t: &mut TampilanRiwayat) -> Result<()> {
+        self.atur_huruf(t.huruf, t.daftar)?;
+        self.di_permukaan(warna(HITAM, 1.0), |kanvas| kanvas.isi_riwayat(t))
+    }
+
+    fn isi_riwayat(&mut self, t: &mut TampilanRiwayat) -> Result<()> {
+        let lebar_teks = (t.lebar - ISI_X * 2.0).max(40.0);
+        let cocok = |p: Platform| t.tab.is_none_or(|tab| tab == p);
+        let (atas_isi, bawah_isi) = (TINGGI_TAB + ISI_Y, t.tinggi - ISI_Y);
+        let tinggi_baris = |tata: &Tata| tata.tinggi + ISI_Y * 2.0;
+
+        // Saat pengguna sedang membaca ke atas, pesan baru tidak boleh menggeser bacaannya.
+        let mut terbaru = *t.nomor_terlihat;
+        for entri in t.daftar.dari_terbaru().take_while(|e| e.nomor > *t.nomor_terlihat) {
+            terbaru = terbaru.max(entri.nomor);
+            if *t.gulir > 0.0 && cocok(entri.pesan.platform) {
+                if entri.tata.is_none() {
+                    entri.tata = Some(self.tata_pesan(&entri.pesan, lebar_teks)?);
+                }
+                *t.gulir += entri.tata.as_ref().map_or(0.0, tinggi_baris);
+            }
+        }
+        *t.nomor_terlihat = terbaru;
+
+        // Dihitung dari bawah sampai layar penuh. Kalau pesan habis duluan, gulirannya dibatasi.
+        let mut tinggi = 0.0;
+        let mut baris = Vec::new();
+        let mut habis = true;
+        for entri in t.daftar.dari_terbaru().filter(|e| cocok(e.pesan.platform)) {
+            if entri.tata.is_none() {
+                entri.tata = Some(self.tata_pesan(&entri.pesan, lebar_teks)?);
+            }
+            let Some(tata) = &entri.tata else { continue };
+            tinggi += tinggi_baris(tata);
+            baris.push((&entri.pesan, tata, tinggi));
+            if tinggi - *t.gulir > bawah_isi - atas_isi {
+                habis = false;
+                break;
+            }
+        }
+        if habis {
+            *t.gulir = t.gulir.min((tinggi - (bawah_isi - atas_isi)).max(0.0));
+        }
+
+        unsafe {
+            let area = kotak(0.0, TINGGI_TAB, t.lebar, t.tinggi);
+            self.konteks.PushAxisAlignedClip(&area, D2D1_ANTIALIAS_MODE_ALIASED);
+        }
+        let mut hasil = Ok(());
+        for (pesan, tata, sampai) in &baris {
+            let atas = bawah_isi - sampai + *t.gulir;
+            if atas > t.tinggi {
+                continue;
+            }
+            let biasa = pesan.jenis == Jenis::Chat;
+            if !biasa {
+                let area = kotak(ISI_X - 4.0, atas + 1.0, t.lebar - ISI_X + 4.0, atas + tinggi_baris(tata) - 1.0);
+                self.isi_kotak(area, 6.0, KUNING, 1.0);
+            }
+            let rgb = if biasa { PUTIH_KERTAS } else { HITAM };
+            hasil = hasil.and(self.gambar_teks(pesan.platform, tata, ISI_X, atas + ISI_Y, rgb, 1.0));
+        }
+        if baris.is_empty() {
+            let teks = match t.tab {
+                _ if t.status.is_empty() => "Belum ada channel. Isi dulu di Setelan.",
+                Some(tab) if !t.status.iter().any(|(p, _)| *p == tab) => "Channel platform ini belum diisi.",
+                _ => "Belum ada chat.",
+            };
+            let area = kotak(ISI_X, TINGGI_TAB, t.lebar - ISI_X, t.tinggi);
+            self.tulis_teks(teks, &self.format_tengah, area, PUTIH_KERTAS);
+        }
+        if *t.gulir > 0.0 {
+            let area = kotak(0.0, t.tinggi - TINGGI_KE_BAWAH, t.lebar, t.tinggi);
+            self.isi_kotak(area, 0.0, 0x30302D, 1.0);
+            self.tulis_teks("Kembali ke chat terbaru", &self.format_tengah, area, PUTIH_KERTAS);
+        }
+        unsafe { self.konteks.PopAxisAlignedClip() };
+
+        let lebar_tab = t.lebar / 4.0;
+        for (i, (tab, nama)) in DAFTAR_TAB.into_iter().enumerate() {
+            let kiri = i as f32 * lebar_tab;
+            let area = kotak(kiri, 0.0, kiri + lebar_tab, TINGGI_TAB);
+            let aktif = tab == t.tab;
+            self.isi_kotak(area, 0.0, if aktif { KUNING } else { 0x30302D }, 1.0);
+            self.tulis_teks(nama, &self.format_tengah, area, if aktif { HITAM } else { PUTIH_KERTAS });
+            // Garis status di bawah tab: hijau, jingga, atau merah.
+            if let Some((_, status)) = t.status.iter().find(|(p, _)| Some(*p) == tab) {
+                let (rgb, _) = tampilan_status(status);
+                self.isi_kotak(kotak(kiri, TINGGI_TAB - 3.0, kiri + lebar_tab, TINGGI_TAB), 0.0, rgb, 1.0);
+            }
+        }
+        hasil
     }
 
     fn gambar_isi(&mut self, t: &mut Tampilan, sekarang: Instant) -> Result<()> {
@@ -652,12 +804,7 @@ impl Kanvas {
 
         let mut atas = TEPI + BILAH + JARAK;
         for (platform, keadaan) in status {
-            let (rgb, teks) = match keadaan {
-                Status::Menyambung => (JINGGA, "menyambung".to_owned()),
-                Status::Tersambung => (HIJAU, "tersambung".to_owned()),
-                Status::BelumLive => (JINGGA, "belum live".to_owned()),
-                Status::Gagal(sebab) => (MERAH, format!("gagal, {sebab}")),
-            };
+            let (rgb, teks) = tampilan_status(keadaan);
             self.isi_kotak(kotak(TEPI, atas, s.lebar - TEPI, atas + 22.0), 4.0, HITAM, 0.85);
             self.isi_kotak(kotak(TEPI + 10.0, atas + 6.0, TEPI + 20.0, atas + 16.0), 5.0, rgb, 1.0);
             let area = kotak(TEPI + 27.0, atas + 1.0, s.lebar - TEPI - 6.0, atas + 21.0);
@@ -682,6 +829,15 @@ pub fn piksel(setelan: &Setelan, skala: f32) -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zona_jendela_chat() {
+        assert_eq!(zona_riwayat(5.0, 5.0, 400.0, 600.0, 0.0), ZonaRiwayat::Tab(None));
+        assert_eq!(zona_riwayat(399.9, 5.0, 400.0, 600.0, 0.0), ZonaRiwayat::Tab(Some(Platform::Kick)));
+        assert_eq!(zona_riwayat(500.0, 5.0, 400.0, 600.0, 0.0), ZonaRiwayat::Tab(Some(Platform::Kick)));
+        assert_eq!(zona_riwayat(5.0, 595.0, 400.0, 600.0, 0.0), ZonaRiwayat::Isi);
+        assert_eq!(zona_riwayat(5.0, 595.0, 400.0, 600.0, 9.0), ZonaRiwayat::KeBawah);
+    }
 
     #[test]
     fn zona_bilah_di_semua_lebar() {

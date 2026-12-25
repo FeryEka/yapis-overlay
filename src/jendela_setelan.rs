@@ -118,6 +118,7 @@ const JUDUL: i32 = 20;
 const ISIAN: i32 = 30;
 const KET: i32 = 40;
 const LIHAT: i32 = 50;
+const CHAT: i32 = 55;
 const INFO: i32 = 60;
 const GELEMBUNG: i32 = 80;
 const PANEL: i32 = 81;
@@ -205,6 +206,8 @@ fn daftar_kontrol() -> Vec<Kontrol> {
         k.push((KET + i, 0, Kecil, "", 20, y + 57, 360, 18));
     }
     k.extend([
+        (79, 0, Tebal, "Jendela chat terpisah", 20, 323, 220, 20),
+        (CHAT, 0, Tombol, "", 258, 318, 122, 30),
         (SIMPAN, 0, Tombol, "Simpan dan sambungkan", 20, 362, 210, 36),
         (INFO, 0, Kecil, "", 20, 408, 360, 34),
         (70, 1, Tebal, "Gaya", 20, 70, 150, 20),
@@ -427,6 +430,10 @@ fn terapkan_tema() {
         // Windows lama tidak mengenal ini; bilah judulnya tetap terang.
         let nilai = BOOL::from(gelap);
         let _ = DwmSetWindowAttribute(isi.hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const nilai).cast(), 4);
+        // Bilah judul baru berubah warna setelah jendela dianggap aktif lagi.
+        let aktif = GetForegroundWindow() == isi.hwnd;
+        SendMessageW(isi.hwnd, WM_NCACTIVATE, Some(WPARAM(usize::from(!aktif))), None);
+        SendMessageW(isi.hwnd, WM_NCACTIVATE, Some(WPARAM(usize::from(aktif))), None);
         let _ = RedrawWindow(Some(isi.hwnd), None, None, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
     }
 }
@@ -495,6 +502,8 @@ fn segarkan(hwnd: HWND) {
         };
         keterangan(hwnd, i as usize, warna, &teks);
     }
+    tulis(hwnd, CHAT, if s.chat_aktif { "Aktif" } else { "Mati" });
+    warnai(hwnd, CHAT);
     for id in [GELEMBUNG, PANEL, TEMA, TEMA + 1, TEMA + 2] {
         warnai(hwnd, id);
     }
@@ -608,6 +617,7 @@ fn perintah(hwnd: HWND, id: i32, kejadian: u32) {
         }
         TAB..=12 => pilih_tab(id - TAB),
         LIHAT..=52 => ubah(hwnd, |s| s.balik_terlihat(PLATFORM[(id - LIHAT) as usize])),
+        CHAT => ubah(hwnd, |s| s.chat_aktif = !s.chat_aktif),
         GELEMBUNG => ubah(hwnd, |s| s.gaya = Gaya::Gelembung),
         PANEL => ubah(hwnd, |s| s.gaya = Gaya::Panel),
         TEMA => ubah(hwnd, |s| s.tema = Tema::Otomatis),
@@ -636,6 +646,7 @@ fn gambar_tombol(isi: &Isi, d: &DRAWITEMSTRUCT) {
     let tab = (TAB..=TAB + 2).contains(&id);
     let utama = matches!(id, SIMPAN | CONTOH | BUKA_GITHUB) || (tab && id == TAB + isi.tab);
     let terpilih = match id {
+        CHAT => setelan.chat_aktif,
         GELEMBUNG => setelan.gaya == Gaya::Gelembung,
         PANEL => setelan.gaya == Gaya::Panel,
         TEMA => setelan.tema == Tema::Otomatis,

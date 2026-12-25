@@ -22,8 +22,9 @@ use yapis_overlay::emote;
 use yapis_overlay::kanvas::{Kanvas, Tampilan, Tata, Zona, gelap_dari_x, piksel, zona};
 use yapis_overlay::konektor::{self, Bangunkan, Kendali};
 use yapis_overlay::pesan::{Jenis, Kejadian, Pesan, Platform, Potongan, Status};
-use yapis_overlay::setelan::{LEBAR_MINIMAL, Setelan, TINGGI_MINIMAL};
+use yapis_overlay::setelan::{Kotak, LEBAR_MINIMAL, Setelan, TINGGI_MINIMAL};
 
+use crate::jendela_chat::Chat;
 use crate::jendela_setelan;
 use crate::tray::{self, PESAN_TRAY, Perintah, Tray};
 
@@ -41,13 +42,16 @@ const HOTKEY_GESER: i32 = 2;
 /// Paling sering 10 gambar per detik.
 const JARAK_GAMBAR: Duration = Duration::from_millis(100);
 
+/// Hanya untuk tes: jendela boleh terlihat di tangkapan layar.
+pub static BOLEH_TEREKAM: AtomicBool = AtomicBool::new(false);
+
 struct Tarik {
     zona: Zona,
     kursor: POINT,
     awal: Setelan,
 }
 
-struct App {
+pub struct App {
     hwnd: HWND,
     /// Kosong hanya kalau pembuatan ulang gagal dan sedang menunggu dicoba lagi.
     kanvas: Option<Kanvas>,
@@ -55,7 +59,8 @@ struct App {
     setelan: Setelan,
     jalur: PathBuf,
     daftar: Daftar<Tata>,
-    status: Vec<(Platform, Status)>,
+    pub status: Vec<(Platform, Status)>,
+    pub chat: Option<Chat>,
     sambungan: Vec<(Platform, Kendali)>,
     kirim: Sender<Kejadian>,
     bangunkan: Bangunkan,
@@ -78,7 +83,7 @@ thread_local! {
 
 /// Menjalankan `kerja` kalau data aplikasi sedang tidak dipakai. Windows kadang mengirim
 /// pesan baru di tengah pesan lain; dalam keadaan itu pesannya dilewati, bukan panik.
-fn dengan_app<T>(kerja: impl FnOnce(&mut App) -> T) -> Option<T> {
+pub fn dengan_app<T>(kerja: impl FnOnce(&mut App) -> T) -> Option<T> {
     APP.with(|app| app.try_borrow_mut().ok()?.as_mut().map(kerja))
 }
 
@@ -184,6 +189,7 @@ pub fn jalankan() -> Result<()> {
             None,
         )?;
         SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA)?;
+        BOLEH_TEREKAM.store(uji.boleh_terekam, Ordering::Relaxed);
         let tersembunyi = uji.boleh_terekam || SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).is_ok();
 
         let skala = GetDpiForWindow(hwnd) as f32 / 96.0;
@@ -208,6 +214,7 @@ pub fn jalankan() -> Result<()> {
             tray: Tray::baru(hwnd)?,
             daftar: Daftar::default(),
             status: Vec::new(),
+            chat: None,
             sambungan: Vec::new(),
             kirim: kirim.clone(),
             bangunkan: bangunkan.clone(),
@@ -235,6 +242,9 @@ pub fn jalankan() -> Result<()> {
                 app.tray.kabari("Overlay ini bisa terlihat di OBS. Windows di PC ini belum mendukung sembunyi.");
             } else if let Err(salah) = hotkey {
                 app.tray.kabari(&salah);
+            }
+            if app.setelan.chat_aktif {
+                app.buka_chat(false);
             }
             if uji.contoh {
                 app.pesan_contoh();
@@ -325,6 +335,25 @@ fn masuk_layar(s: &mut Setelan, skala: f32) {
     s.y = s.y.min(m.bottom - tinggi as i32).max(m.top);
 }
 
+/// Menggeser kotak supaya seluruhnya ada di layar terdekat.
+pub fn kotak_di_layar(mut k: Kotak) -> Kotak {
+    let area = RECT {
+        left: k.x,
+        top: k.y,
+        right: k.x.saturating_add(k.lebar.max(1)),
+        bottom: k.y.saturating_add(k.tinggi.max(1)),
+    };
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if unsafe { GetMonitorInfoW(MonitorFromRect(&area, MONITOR_DEFAULTTONEAREST), &mut info) }.as_bool() {
+        let m = info.rcWork;
+        k.lebar = k.lebar.clamp(200, (m.right - m.left).max(200));
+        k.tinggi = k.tinggi.clamp(200, (m.bottom - m.top).max(200));
+        k.x = k.x.min(m.right - k.lebar).max(m.left);
+        k.y = k.y.min(m.bottom - k.tinggi).max(m.top);
+    }
+    k
+}
+
 fn kursor() -> POINT {
     let mut titik = POINT::default();
     let _ = unsafe { GetCursorPos(&mut titik) };
@@ -367,6 +396,44 @@ impl App {
         Err(format!("{} sudah dipakai app lain. Ganti hurufnya di Setelan.", gagal.join(" dan ")))
     }
 
+    fn tambah_pesan(&mut self, pesan: Pesan, sekarang: Instant) -> bool {
+        if let Some(chat) = &mut self.chat {
+            chat.terima(pesan.clone());
+        }
+        self.daftar.tambah(pesan, sekarang)
+    }
+
+    /// Menyalakan atau mematikan jendela chat terpisah. Saat mati, RAM-nya dilepas.
+    pub fn atur_chat(&mut self, aktif: bool) {
+        self.setelan.chat_aktif = aktif;
+        if aktif {
+            self.buka_chat(true);
+        }
+        self.simpan();
+        if !aktif {
+            self.chat = None;
+        }
+        jendela_setelan::segarkan_nanti();
+    }
+
+    fn buka_chat(&mut self, aktifkan: bool) {
+        if self.chat.is_some() {
+            return;
+        }
+        match Chat::buka(&self.setelan, self.minta_emote.clone(), self.daftar.semua_pesan(), aktifkan) {
+            Ok(chat) => {
+                self.chat = Some(chat);
+                if let Some(chat) = &mut self.chat {
+                    chat.gambar(&self.status);
+                }
+            }
+            Err(salah) => {
+                self.setelan.chat_aktif = false;
+                self.tray.kabari(&format!("Jendela chat tidak bisa dibuka: {salah}"));
+            }
+        }
+    }
+
     fn terapkan_setelan(&mut self, baru: Setelan, sambung_ulang: bool) -> std::result::Result<(), String> {
         let lama = std::mem::replace(&mut self.setelan, baru);
         for platform in SEMUA_PLATFORM {
@@ -382,6 +449,13 @@ impl App {
         let tombol = |s: &Setelan| (s.tombol_tampil, s.tombol_geser);
         let hotkey = if tombol(&lama) == tombol(&self.setelan) { Ok(()) } else { self.pasang_hotkey() };
         self.minta_gambar();
+        if self.setelan.chat_aktif != self.chat.is_some() {
+            self.atur_chat(self.setelan.chat_aktif);
+        }
+        if let Some(chat) = &mut self.chat {
+            chat.terapkan_huruf(self.setelan.huruf);
+            chat.minta_gambar();
+        }
         self.setelan.simpan(&self.jalur).map_err(|salah| format!("Setelan tidak bisa disimpan: {salah}"))?;
         hotkey
     }
@@ -393,8 +467,11 @@ impl App {
         let mut berubah = false;
         while let Ok(kejadian) = self.terima.try_recv() {
             match kejadian {
-                Kejadian::Pesan(pesan) => berubah |= self.daftar.tambah(pesan, sekarang),
+                Kejadian::Pesan(pesan) => berubah |= self.tambah_pesan(pesan, sekarang),
                 Kejadian::Emote(url, gambar) => {
+                    if let Some(chat) = &mut self.chat {
+                        chat.terima_emote(&url, gambar.clone());
+                    }
                     if let Some(kanvas) = &mut self.kanvas {
                         berubah |= gambar.is_some();
                         kanvas.terima_emote(&url, gambar);
@@ -407,6 +484,9 @@ impl App {
                     {
                         *lama = baru;
                         jendela_setelan::segarkan_nanti();
+                        if let Some(chat) = &mut self.chat {
+                            chat.minta_gambar();
+                        }
                         berubah |= self.geser;
                     }
                 }
@@ -497,7 +577,10 @@ impl App {
         self.atur_tampil(!self.tampil);
     }
 
-    fn simpan(&self) {
+    pub fn simpan(&mut self) {
+        if let Some(letak) = self.chat.as_ref().and_then(Chat::letak) {
+            self.setelan.chat = letak;
+        }
         if let Err(salah) = self.setelan.simpan_letak(&self.jalur) {
             self.tray.kabari(&format!("Setelan tidak bisa disimpan: {salah}"));
         }
@@ -590,6 +673,7 @@ impl App {
                 self.pesan_contoh();
                 self.minta_gambar();
             }
+            Perintah::Chat => self.atur_chat(self.chat.is_none()),
             Perintah::Setelan => {
                 // Dibuka lewat pesan, karena jendelanya butuh membaca data aplikasi yang sedang dipakai di sini.
                 let _ = unsafe { PostMessageW(Some(self.hwnd), PESAN_SETELAN, WPARAM(0), LPARAM(0)) };
@@ -621,7 +705,7 @@ impl App {
                 jenis,
                 jumlah: jumlah.map(str::to_owned),
             };
-            self.daftar.tambah(pesan, Instant::now());
+            self.tambah_pesan(pesan, Instant::now());
         }
     }
 }
@@ -649,11 +733,11 @@ extern "system" fn proses(hwnd: HWND, pesan: u32, w: WPARAM, l: LPARAM) -> LRESU
         PESAN_TRAY => {
             match l.0 as u32 {
                 WM_LBUTTONDBLCLK => dengan_app(|app| app.jalankan_perintah(Perintah::Setelan)),
-                WM_RBUTTONUP | WM_CONTEXTMENU => {
-                    dengan_app(|app| (app.geser, app.tampil, (app.setelan.tombol_tampil, app.setelan.tombol_geser)))
-                        .and_then(|(geser, tampil, tombol)| tray::menu(hwnd, geser, tampil, tombol))
-                        .and_then(|perintah| dengan_app(|app| app.jalankan_perintah(perintah)))
-                }
+                WM_RBUTTONUP | WM_CONTEXTMENU => dengan_app(|app| {
+                    (app.geser, app.tampil, app.chat.is_some(), (app.setelan.tombol_tampil, app.setelan.tombol_geser))
+                })
+                .and_then(|(geser, tampil, chat, tombol)| tray::menu(hwnd, geser, tampil, chat, tombol))
+                .and_then(|perintah| dengan_app(|app| app.jalankan_perintah(perintah))),
                 _ => None,
             };
             Some(())

@@ -6,12 +6,12 @@ use std::time::{Duration, Instant};
 use crate::pesan::{Jenis, Pesan, Platform, Potongan};
 
 const MAKSIMAL: usize = 100;
-/// Donasi yang belum habis waktunya boleh melebihi batas, tapi tidak tanpa ujung.
-const MAKSIMAL_MUTLAK: usize = 200;
 const LAMA_PUDAR: Duration = Duration::from_secs(3);
 const DONASI_MINIMAL: Duration = Duration::from_secs(30);
 
 pub struct Entri<T> {
+    /// Urutan masuk, mulai dari 1.
+    pub nomor: u64,
     pub pesan: Pesan,
     pub masuk: Instant,
     /// Hasil hitung tata letak, dikosongkan saat ukuran berubah.
@@ -45,6 +45,8 @@ impl<T> Entri<T> {
 }
 
 pub struct Daftar<T> {
+    maksimal: usize,
+    nomor: u64,
     entri: VecDeque<Entri<T>>,
     /// ID yang sudah dilihat, lebih banyak dari pesan supaya sambung ulang tidak mengulang.
     dilihat: VecDeque<String>,
@@ -52,11 +54,19 @@ pub struct Daftar<T> {
 
 impl<T> Default for Daftar<T> {
     fn default() -> Self {
-        Self { entri: VecDeque::new(), dilihat: VecDeque::new() }
+        Self::baru(MAKSIMAL)
     }
 }
 
 impl<T> Daftar<T> {
+    pub fn baru(maksimal: usize) -> Self {
+        Self { maksimal, nomor: 0, entri: VecDeque::new(), dilihat: VecDeque::new() }
+    }
+
+    pub fn semua_pesan(&self) -> Vec<Pesan> {
+        self.entri.iter().map(|e| e.pesan.clone()).collect()
+    }
+
     /// Mengembalikan false kalau pesan sudah pernah masuk.
     pub fn tambah(&mut self, pesan: Pesan, sekarang: Instant) -> bool {
         let kunci = format!("{:?}:{}", pesan.platform, pesan.id);
@@ -64,16 +74,18 @@ impl<T> Daftar<T> {
             return false;
         }
         self.dilihat.push_back(kunci);
-        if self.dilihat.len() > 500 {
+        if self.dilihat.len() > self.maksimal * 5 {
             self.dilihat.pop_front();
         }
-        self.entri.push_back(Entri { pesan, masuk: sekarang, tata: None });
-        while self.entri.len() > MAKSIMAL {
+        self.nomor += 1;
+        self.entri.push_back(Entri { nomor: self.nomor, pesan, masuk: sekarang, tata: None });
+        while self.entri.len() > self.maksimal {
             // Chat biasa paling lama dibuang dulu, donasi ditahan.
             let buang = self.entri.iter().position(|e| e.pesan.jenis == Jenis::Chat);
             match buang {
                 Some(i) => drop(self.entri.remove(i)),
-                None if self.entri.len() > MAKSIMAL_MUTLAK => drop(self.entri.pop_front()),
+                // Donasi boleh melebihi batas, tapi tidak tanpa ujung.
+                None if self.entri.len() > self.maksimal * 2 => drop(self.entri.pop_front()),
                 None => break,
             }
         }

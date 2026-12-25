@@ -13,11 +13,13 @@ Chat live di atas game, untuk streamer yang cuma punya satu layar. Ringan, grati
 - Chat YouTube, Twitch, dan Kick dalam satu daftar.
 - Emote tampil sebagai gambar. Donasi, sub, dan gift tampil kuning, minimal 30 detik.
 - Klik tembus ke game.
+- Jendela chat terpisah dengan tab Semua, YouTube, Twitch, dan Kick. Bisa dinyalakan dan dimatikan.
 - Tidak ikut terekam OBS.
+- Mode gelap untuk jendela setelan.
 - Dua gaya: Gelembung dan Panel. Ukuran, letak, dan gelap latar bisa diatur.
 - Tidak perlu login.
 
-Diukur di laptop i5-8250U dengan 3 platform tersambung: RAM sekitar 16 MB, CPU di bawah 1%. Pengaruh ke FPS game belum diukur.
+Diukur di laptop i5-8250U dengan 3 platform tersambung: RAM sekitar 16 MB (sekitar 20 MB dengan jendela chat terpisah), CPU di bawah 1%. Pengaruh ke FPS game belum diukur.
 
 ## Cara pakai
 
