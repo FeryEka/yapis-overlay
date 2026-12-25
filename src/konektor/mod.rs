@@ -2,6 +2,7 @@
 //! satu yang rusak tidak mengganggu yang lain.
 
 pub mod kick;
+pub mod tiktok;
 pub mod twitch;
 pub mod youtube;
 
@@ -23,6 +24,8 @@ use crate::pesan::{Kejadian, Platform, Status};
 const TUNGGU_AWAL: Duration = Duration::from_secs(2);
 const TUNGGU_MAKSIMAL: Duration = Duration::from_secs(60);
 const TUNGGU_BELUM_LIVE: Duration = Duration::from_secs(30);
+/// Lebih jarang, karena tiap cek memakan jatah gratis harian pengguna.
+const TUNGGU_BELUM_LIVE_TIKTOK: Duration = Duration::from_secs(60);
 /// Tidak ada data selama ini: kirim ping. Dua kali berturut-turut: sambung ulang.
 const BATAS_SEPI: Duration = Duration::from_secs(60);
 const BATAS_BADAN: u64 = 8 * 1024 * 1024;
@@ -111,6 +114,7 @@ pub fn periksa_channel(platform: Platform, isian: &str) -> Result<String, &'stat
         (Platform::YouTube, "youtu.be", "Ini alamat YouTube."),
         (Platform::Twitch, "twitch.tv", "Ini alamat Twitch."),
         (Platform::Kick, "kick.com", "Ini alamat Kick."),
+        (Platform::TikTok, "tiktok.com", "Ini alamat TikTok."),
     ];
     if let Some((_, _, salah)) = situs.iter().find(|(p, alamat, _)| *p != platform && kecil.contains(alamat)) {
         return Err(salah);
@@ -119,6 +123,7 @@ pub fn periksa_channel(platform: Platform, isian: &str) -> Result<String, &'stat
         Platform::YouTube => youtube::alamat_benar(isian).then(|| isian.to_owned()),
         Platform::Twitch => twitch::nama_channel(isian),
         Platform::Kick => kick::nama_channel(isian),
+        Platform::TikTok => tiktok::nama_channel(isian),
     };
     hasil.ok_or("Nama channel tidak benar. Cek ejaannya.")
 }
@@ -145,6 +150,7 @@ fn ulangi(saluran: &Saluran, channel: &str) {
             Platform::YouTube => youtube::jalan(saluran, channel),
             Platform::Twitch => twitch::jalan(saluran, channel),
             Platform::Kick => kick::jalan(saluran, channel),
+            Platform::TikTok => tiktok::jalan(saluran, channel),
         }))
         .unwrap_or_else(|_| Err(Salah::Lain("ada data yang tidak dikenal".into())));
         // Sempat lama tersambung berarti gangguan baru, mulai lagi dari 2 detik.
@@ -153,6 +159,9 @@ fn ulangi(saluran: &Saluran, channel: &str) {
         }
         let (status, jeda) = match hasil {
             Err(Salah::Selesai) => return,
+            Err(Salah::BelumLive) if saluran.platform == Platform::TikTok => {
+                (Status::BelumLive, TUNGGU_BELUM_LIVE_TIKTOK)
+            }
             Err(Salah::BelumLive) => (Status::BelumLive, TUNGGU_BELUM_LIVE),
             Err(Salah::Lain(sebab)) => (Status::Gagal(sebab), tunggu),
             Ok(()) => (Status::Menyambung, tunggu),
@@ -187,6 +196,8 @@ type Soket = WebSocket<MaybeTlsStream<TcpStream>>;
 pub struct Sambungan {
     soket: Soket,
     sepi: bool,
+    /// Alasan server menutup koneksi, kalau disebutkan.
+    pub kode_tutup: Option<u16>,
 }
 
 impl Sambungan {
@@ -195,14 +206,15 @@ impl Sambungan {
         if let MaybeTlsStream::NativeTls(tls) = soket.get_ref() {
             tls.get_ref().set_read_timeout(Some(BATAS_SEPI))?;
         }
-        Ok(Self { soket, sepi: false })
+        Ok(Self { soket, sepi: false, kode_tutup: None })
     }
 
     pub fn kirim(&mut self, teks: String) -> Hasil<()> {
         Ok(self.soket.send(Message::text(teks))?)
     }
 
-    /// Menunggu teks berikutnya. `ping` dikirim saat koneksi terlalu sepi.
+    /// Menunggu teks berikutnya. `ping` dikirim saat koneksi terlalu sepi;
+    /// kosong berarti memakai ping bawaan WebSocket.
     pub fn terima(&mut self, ping: &str) -> Hasil<String> {
         loop {
             match self.soket.read() {
@@ -210,7 +222,10 @@ impl Sambungan {
                     self.sepi = false;
                     return Ok(teks.to_string());
                 }
-                Ok(Message::Close(_)) => return Err(Salah::Lain("koneksi ditutup server".into())),
+                Ok(Message::Close(sebab)) => {
+                    self.kode_tutup = sebab.map(|s| s.code.into());
+                    return Err(Salah::Lain("koneksi ditutup server".into()));
+                }
                 Ok(_) => self.sepi = false,
                 Err(tungstenite::Error::Io(salah))
                     if matches!(salah.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
@@ -219,7 +234,11 @@ impl Sambungan {
                         return Err(Salah::Lain("koneksi tidak menjawab".into()));
                     }
                     self.sepi = true;
-                    self.kirim(ping.to_owned())?;
+                    if ping.is_empty() {
+                        self.soket.send(Message::Ping(Default::default()))?;
+                    } else {
+                        self.kirim(ping.to_owned())?;
+                    }
                 }
                 Err(salah) => return Err(salah.into()),
             }
