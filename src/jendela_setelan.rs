@@ -26,6 +26,7 @@ use crate::tray::Perintah;
 
 const KELAS: PCWSTR = w!("YapisSetelan");
 const GITHUB: &str = "https://github.com/FeryEka/yapis-overlay";
+const LINK_DONASI: &str = "https://tako.id/Rykara";
 const PESAN_SEGARKAN: u32 = WM_APP + 1;
 const LEBAR: i32 = 400;
 const TINGGI: i32 = 448;
@@ -132,6 +133,7 @@ const GESER: i32 = 94;
 const INFO_TAMPILAN: i32 = 95;
 const TEMA: i32 = 96;
 const BUKA_GITHUB: i32 = 100;
+const DONASI: i32 = 101;
 
 const PLATFORM: [Platform; 3] = [Platform::YouTube, Platform::Twitch, Platform::Kick];
 const PILIHAN_HILANG: [u32; 6] = [10, 20, 30, 60, 120, 0];
@@ -254,6 +256,7 @@ fn daftar_kontrol() -> Vec<Kontrol> {
         ),
         (115, 2, Kecil, "© 2026 RykaraLabs. Lisensi MIT.", 20, 280, 360, 18),
         (BUKA_GITHUB, 2, Tombol, "Buka halaman GitHub", 20, 362, 210, 36),
+        (DONASI, 2, Tombol, "Donasi", 240, 362, 140, 36),
     ]);
     for (awal, y) in [(HURUF, 144), (GELAP, 184), (HILANG, 224)] {
         k.push((awal, 1, Tombol, "−", 170, y, 36, 30));
@@ -631,8 +634,9 @@ fn perintah(hwnd: HWND, id: i32, kejadian: u32) {
         89 => ubah(hwnd, |s| s.hilang_detik = geser_pilihan(s.hilang_detik, 1)),
         CONTOH => jendela::perintah(Perintah::Contoh),
         GESER => jendela::perintah(Perintah::Geser),
-        BUKA_GITHUB => {
-            unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(GITHUB), None, None, SW_SHOWNORMAL) };
+        BUKA_GITHUB | DONASI => {
+            let link = if id == DONASI { LINK_DONASI } else { GITHUB };
+            unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(link), None, None, SW_SHOWNORMAL) };
         }
         _ => {}
     }
