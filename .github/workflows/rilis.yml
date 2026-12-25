@@ -1,0 +1,81 @@
+name: Cek dan rilis
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  RUST: 1.100.1
+
+jobs:
+  cek:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $RUST --profile minimal -c clippy,rustfmt && rustup default $RUST
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release --bin yapis-overlay
+      - name: Siapkan file rilis
+        run: |
+          mkdir keluar
+          cp target/release/yapis-overlay.exe keluar/
+          node aset/kumpul-lisensi.js > keluar/LISENSI-PIHAK-KETIGA.txt
+          cd keluar && sha256sum yapis-overlay.exe | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: yapis-overlay
+          path: keluar
+          if-no-files-found: error
+
+  celah:
+    name: Cek celah library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit
+
+  rilis:
+    # Merge ke main dengan nomor versi baru di Cargo.toml = rilis baru.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [cek, celah]
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - id: versi
+        run: |
+          versi=v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "versi=$versi" >> "$GITHUB_OUTPUT"
+          if gh release view "$versi" > /dev/null 2>&1; then echo "baru=tidak"; else echo "baru=ya"; fi >> "$GITHUB_OUTPUT"
+      - if: steps.versi.outputs.baru == 'ya'
+        run: gh run download "$GITHUB_RUN_ID" --name yapis-overlay --dir keluar
+      - if: steps.versi.outputs.baru == 'ya'
+        env:
+          VERSI: ${{ steps.versi.outputs.versi }}
+        run: |
+          gh release create "$VERSI" --prerelease --target "$GITHUB_SHA" --title "Yapis Overlay $VERSI (beta)" \
+            --notes-file CATATAN-RILIS.md keluar/yapis-overlay.exe keluar/SHA256SUMS.txt keluar/LISENSI-PIHAK-KETIGA.txt

@@ -1,0 +1,11 @@
+#![windows_subsystem = "windows"]
+
+mod jendela;
+mod jendela_setelan;
+mod tray;
+
+fn main() {
+    if let Err(salah) = jendela::jalankan() {
+        jendela::beri_tahu(&format!("Yapis Overlay berhenti karena masalah: {salah}"));
+    }
+}

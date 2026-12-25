@@ -1,2 +1,70 @@
-# yapis-overlay
-Chat live YouTube, Twitch, dan Kick di atas game, untuk streamer dengan satu layar
+# Yapis Overlay
+
+Chat live di atas game, untuk streamer yang cuma punya satu layar. Ringan, gratis, dan tidak terlihat penonton.
+
+*Lightweight live chat overlay for single-monitor streamers (Windows). YouTube, Twitch, and Kick in one list, click-through, hidden from OBS.*
+
+![Contoh overlay](gambar/overlay.png) ![Jendela setelan](gambar/setelan.png)
+
+> **Versi beta.** Belum banyak dites di game dan PC lain. Ada masalah? Tulis di [Issues](https://github.com/FeryEka/yapis-overlay/issues).
+
+## Yang bisa dilakukan
+
+- Chat YouTube, Twitch, dan Kick dalam satu daftar.
+- Emote tampil sebagai gambar. Donasi, sub, dan gift tampil kuning dan lebih lama.
+- Klik tembus ke game.
+- Tidak ikut terekam OBS.
+- Dua gaya: Gelembung dan Panel. Ukuran, letak, dan gelap latar bisa diatur.
+- Tidak perlu login.
+
+Diukur di laptop i5-8250U dengan 3 platform tersambung: RAM sekitar 16 MB, CPU di bawah 1%. Pengaruh ke FPS game belum diukur.
+
+## Cara pakai
+
+1. Unduh `yapis-overlay.exe` dari [Releases](https://github.com/FeryEka/yapis-overlay/releases). Tidak perlu dipasang.
+2. Buka. Isi nama channel, lalu klik **Simpan dan sambungkan**.
+3. Tekan `Ctrl+Alt+L` untuk menggeser overlay. Tekan lagi untuk mengunci.
+4. Tekan `Ctrl+Alt+O` untuk sembunyi atau tampil.
+5. Pengaturan dan tombol keluar ada di ikon kuning dekat jam.
+
+Atur game ke mode **Borderless** atau **Windowed**. Mode fullscreen penuh bisa menutupi overlay.
+
+Butuh Windows 10 versi 2004 atau lebih baru, 64-bit.
+
+## Windows menampilkan peringatan?
+
+App ini belum punya tanda tangan digital, jadi SmartScreen bisa muncul. Unduh hanya dari halaman Releases ini. Untuk memastikan file asli, cocokkan hasil perintah ini dengan `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash .\yapis-overlay.exe
+```
+
+File exe dibuat oleh GitHub dari kode di repo ini. Catatan pembuatannya bisa dilihat di tab [Actions](https://github.com/FeryEka/yapis-overlay/actions).
+
+## Privasi dan keamanan
+
+- Chat tidak disimpan ke disk. Tidak ada data yang dikirim ke pembuat app.
+- App hanya menghubungi YouTube, Twitch, Kick, dan server gambar emote milik mereka.
+- App tidak menyuntik kode ke game dan tidak membaca memori game. Tetap baca aturan game yang kamu mainkan; tidak ada jaminan dari pembuat game.
+- Setelan disimpan di `%APPDATA%\yapis-overlay\setelan.json`. Hapus folder itu dan exe-nya untuk membuang app.
+
+## Batasan
+
+- Chat YouTube dan Kick memakai jalur web yang tidak resmi. Bisa berhenti kapan saja kalau mereka mengubah situsnya.
+- Emote 7TV, BTTV, dan FFZ belum tampil sebagai gambar.
+- Hanya untuk membaca. Belum bisa membalas chat.
+- Penonton tidak melihat overlay ini. Untuk mengecek sendiri, rekam sebentar dengan OBS sebelum live.
+
+Yapis Overlay tidak terkait dengan YouTube, Twitch, atau Kick. Semua merek milik pemiliknya masing-masing.
+
+## Membuat dari kode
+
+Butuh Rust dan Visual Studio Build Tools (C++).
+
+```
+cargo build --release
+```
+
+## Lisensi
+
+© 2026 [RykaraLabs](https://github.com/FeryEka). Lisensi [MIT](LICENSE). Lisensi library pihak ketiga ikut di setiap rilis.
