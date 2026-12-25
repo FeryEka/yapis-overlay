@@ -4,7 +4,11 @@ Chat live di atas game, untuk streamer yang cuma punya satu layar. Ringan, grati
 
 *Lightweight live chat overlay for single-monitor streamers (Windows). YouTube, Twitch, and Kick in one list, click-through, hidden from OBS.*
 
-![Contoh overlay](gambar/overlay.png) ![Jendela setelan](gambar/setelan.png)
+**[Unduh](https://github.com/FeryEka/yapis-overlay/releases)** · [Cara pakai](#cara-pakai) · [Privasi](#privasi-dan-keamanan) · [Lapor masalah](https://github.com/FeryEka/yapis-overlay/issues)
+
+| Overlay di atas game | Jendela chat terpisah | Setelan |
+|---|---|---|
+| ![Overlay chat](gambar/overlay.png) | ![Jendela chat dengan tab per platform](gambar/chat.png) | ![Jendela setelan](gambar/setelan.png) |
 
 > **Versi beta.** Belum banyak dites di game dan PC lain. Ada masalah? Tulis di [Issues](https://github.com/FeryEka/yapis-overlay/issues).
 
@@ -14,7 +18,7 @@ Chat live di atas game, untuk streamer yang cuma punya satu layar. Ringan, grati
 - Emote tampil sebagai gambar. Donasi, sub, dan gift tampil kuning, minimal 30 detik.
 - Klik tembus ke game.
 - Jendela chat terpisah dengan tab Semua, YouTube, Twitch, dan Kick. Bisa dinyalakan dan dimatikan.
-- Tidak ikut terekam OBS.
+- Disembunyikan dari rekaman layar, termasuk OBS.
 - Mode gelap untuk jendela setelan.
 - Dua gaya: Gelembung dan Panel. Ukuran, letak, dan gelap latar bisa diatur.
 - Tidak perlu login.
@@ -30,6 +34,8 @@ Diukur di laptop i5-8250U dengan 3 platform tersambung: RAM sekitar 16 MB (sekit
 3. Tekan `Ctrl+Alt+L` untuk menggeser overlay. Tekan lagi untuk mengunci.
 4. Tekan `Ctrl+Alt+O` untuk sembunyi atau tampil.
 5. Pengaturan dan tombol keluar ada di ikon kuning dekat jam.
+
+Punya layar kedua? Nyalakan **Jendela chat terpisah** di Setelan, tab Channel.
 
 Atur game ke mode **Borderless** atau **Windowed**. Mode fullscreen penuh bisa menutupi overlay.
 
