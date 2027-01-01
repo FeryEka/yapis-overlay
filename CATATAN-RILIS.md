@@ -1,4 +1,4 @@
-Baru di 0.3.0: chat dan gift TikTok Live (percobaan). Butuh kunci gratis dari Euler Stream, layanan pihak lain. Caranya ada di README.
+Baru di 0.3.1: chat dan gift TikTok Live (percobaan). Butuh kunci gratis dari Euler Stream, layanan pihak lain. Caranya ada di README.
 
 Perbaikan di versi ini:
 
@@ -13,7 +13,7 @@ Isi versi ini:
 - Jendela chat terpisah dengan tab per platform, bisa dimatikan.
 - Jendela setelan dengan mode gelap, hotkey, dan pesan contoh.
 
-Unduh `Pasang-Yapis-Overlay-0.3.0.exe` untuk memasang, atau `yapis-overlay.exe` untuk langsung dibuka. Windows bisa menampilkan peringatan karena app belum punya tanda tangan digital. Cara mengecek keaslian file ada di README.
+Unduh `Pasang-Yapis-Overlay-0.3.1.exe` untuk memasang, atau `yapis-overlay.exe` untuk langsung dibuka. Windows bisa menampilkan peringatan karena app belum punya tanda tangan digital. Cara mengecek keaslian file ada di README.
 
 File exe versi ini dibuat otomatis oleh GitHub dari kode di repo ini.
 
