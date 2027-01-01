@@ -1,4 +1,6 @@
-Perbaikan di 0.2.2:
+Baru di 0.3.1: chat dan gift TikTok Live (percobaan). Butuh kunci gratis dari Euler Stream, layanan pihak lain. Caranya ada di README.
+
+Perbaikan di versi ini:
 
 - Kalau chat sebuah platform disembunyikan, Setelan sekarang menulis "Tersambung, tapi chat disembunyikan". Sebelumnya hanya "Tersambung", jadi chat terlihat seperti rusak.
 - Tombolnya sekarang bergambar mata: mata terbuka berarti chat tampil, mata tercoret berarti chat disembunyikan.
@@ -6,12 +8,12 @@ Perbaikan di 0.2.2:
 
 Isi versi ini:
 
-- Chat YouTube, Twitch, dan Kick di atas game, tembus klik, dan disembunyikan dari rekaman layar.
+- Chat YouTube, Twitch, Kick, dan TikTok di atas game, tembus klik, dan disembunyikan dari rekaman layar.
 - Emote sebagai gambar. Donasi, sub, dan gift tampil kuning.
 - Jendela chat terpisah dengan tab per platform, bisa dimatikan.
 - Jendela setelan dengan mode gelap, hotkey, dan pesan contoh.
 
-Unduh `Pasang-Yapis-Overlay-0.2.2.exe` untuk memasang, atau `yapis-overlay.exe` untuk langsung dibuka. Windows bisa menampilkan peringatan karena app belum punya tanda tangan digital. Cara mengecek keaslian file ada di README.
+Unduh `Pasang-Yapis-Overlay-0.3.1.exe` untuk memasang, atau `yapis-overlay.exe` untuk langsung dibuka. Windows bisa menampilkan peringatan karena app belum punya tanda tangan digital. Cara mengecek keaslian file ada di README.
 
 File exe versi ini dibuat otomatis oleh GitHub dari kode di repo ini.
 

@@ -21,6 +21,7 @@ use yapis_overlay::daftar::Daftar;
 use yapis_overlay::emote;
 use yapis_overlay::kanvas::{Kanvas, Tampilan, Tata, Zona, gelap_dari_x, piksel, zona};
 use yapis_overlay::konektor::{self, Bangunkan, Kendali};
+use yapis_overlay::kunci;
 use yapis_overlay::pesan::{Jenis, Kejadian, Pesan, Platform, Potongan, Status};
 use yapis_overlay::setelan::{Kotak, LEBAR_MINIMAL, Setelan, TINGGI_MINIMAL};
 
@@ -33,7 +34,6 @@ const PESAN_KEJADIAN: u32 = WM_APP + 1;
 const PESAN_TAMPILKAN: u32 = WM_APP + 3;
 const PESAN_SKALA: u32 = WM_APP + 4;
 const PESAN_SETELAN: u32 = WM_APP + 5;
-const SEMUA_PLATFORM: [Platform; 3] = [Platform::YouTube, Platform::Twitch, Platform::Kick];
 const TIMER_GAMBAR: usize = 1;
 const TIMER_UMUR: usize = 2;
 const TIMER_KELUAR: usize = 3;
@@ -153,6 +153,9 @@ pub fn jalankan() -> Result<()> {
             return Ok(());
         }
 
+        if uji.setelan.is_some() {
+            kunci::pakai_tempat_uji();
+        }
         let jalur = uji.setelan.clone().unwrap_or_else(Setelan::jalur_bawaan);
         let baru = !jalur.exists();
         if !baru && Setelan::baca(&jalur).is_err() {
@@ -234,7 +237,7 @@ pub fn jalankan() -> Result<()> {
         APP.set(Some(app));
 
         dengan_app(|app| {
-            for platform in SEMUA_PLATFORM {
+            for platform in Platform::SEMUA {
                 app.sambungkan(platform);
             }
             let hotkey = app.pasang_hotkey();
@@ -295,7 +298,7 @@ fn beri_beban(per_detik: u32, kirim: Sender<Kejadian>, bangunkan: Bangunkan) {
     std::thread::spawn(move || {
         for nomor in 0u64.. {
             let pesan = Pesan {
-                platform: [Platform::YouTube, Platform::Twitch, Platform::Kick][nomor as usize % 3],
+                platform: Platform::SEMUA[nomor as usize % 4],
                 id: format!("beban-{nomor}"),
                 nama: format!("penonton_{}", nomor % 40),
                 warna: None,
@@ -436,7 +439,7 @@ impl App {
 
     fn terapkan_setelan(&mut self, baru: Setelan, sambung_ulang: bool) -> std::result::Result<(), String> {
         let lama = std::mem::replace(&mut self.setelan, baru);
-        for platform in SEMUA_PLATFORM {
+        for platform in Platform::SEMUA {
             let ganti = lama.channel(platform) != self.setelan.channel(platform);
             let putus = self.status.iter().any(|(p, s)| *p == platform && *s != Status::Tersambung);
             if ganti {
@@ -694,6 +697,7 @@ impl App {
             (YouTube, "Andi Contoh", Donasi, Some("Rp20.000"), "Semangat streamnya!"),
             (Kick, "tono_uji", Chat, None, "mantap 😀 こんにちは"),
             (Twitch, "rina_uji", Chat, None, "pesan panjang turun ke baris berikutnya, tidak dipotong di tengah"),
+            (TikTok, "Dewi Contoh", Chat, None, "salam dari TikTok"),
         ];
         for (i, (platform, nama, jenis, jumlah, isi)) in contoh.into_iter().enumerate() {
             let pesan = Pesan {

@@ -5,6 +5,11 @@ pub enum Platform {
     YouTube,
     Twitch,
     Kick,
+    TikTok,
+}
+
+impl Platform {
+    pub const SEMUA: [Self; 4] = [Self::YouTube, Self::Twitch, Self::Kick, Self::TikTok];
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

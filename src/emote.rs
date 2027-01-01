@@ -22,7 +22,9 @@ fn alamat_aman(url: &str) -> bool {
     let Some(sisa) = url.strip_prefix("https://") else { return false };
     let tuan = sisa.split(['/', '?', '#']).next().unwrap_or("");
     matches!(tuan, "static-cdn.jtvnw.net" | "files.kick.com")
-        || (tuan.ends_with(".ggpht.com") || tuan.ends_with(".googleusercontent.com"))
+        || [".ggpht.com", ".googleusercontent.com", ".tiktokcdn.com", ".tiktokcdn-us.com"]
+            .iter()
+            .any(|a| tuan.ends_with(a))
             && tuan.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
 }
 
@@ -112,6 +114,7 @@ mod tests {
             "https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/2.0",
             "https://files.kick.com/emotes/1/fullsize",
             "https://yt3.ggpht.com/abc=w48",
+            "https://p16-webcast.tiktokcdn.com/a.png",
         ] {
             assert!(alamat_aman(baik), "{baik}");
         }
@@ -120,6 +123,7 @@ mod tests {
             "https://files.kick.com.jahat.test/a",
             "https://files.kick.com@jahat.test/a",
             "https://jahat.test/x.ggpht.com",
+            "https://jahattiktokcdn.com/a",
             "https://127.0.0.1/a",
             "file:///C:/a",
             "",
