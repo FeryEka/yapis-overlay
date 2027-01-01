@@ -4,7 +4,7 @@ Perbaikan di 0.2.2:
 - Tombolnya sekarang bergambar mata: mata terbuka berarti chat tampil, mata tercoret berarti chat disembunyikan.
 - Sudut tombol dan kotak isian di Setelan lebih tumpul.
 
-Isi versi beta ini:
+Isi versi ini:
 
 - Chat YouTube, Twitch, dan Kick di atas game, tembus klik, dan disembunyikan dari rekaman layar.
 - Emote sebagai gambar. Donasi, sub, dan gift tampil kuning.

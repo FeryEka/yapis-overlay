@@ -10,7 +10,7 @@ Chat live di atas game, untuk streamer yang cuma punya satu layar. Ringan, grati
 |---|---|---|
 | ![Overlay chat](gambar/overlay.png) | ![Jendela chat dengan tab per platform](gambar/chat.png) | ![Jendela setelan](gambar/setelan.png) |
 
-> **Versi beta.** Belum banyak dites di game dan PC lain. Ada masalah? Tulis di [Issues](https://github.com/FeryEka/yapis-overlay/issues).
+> Belum banyak dites di game dan PC lain. Ada masalah? Tulis di [Issues](https://github.com/FeryEka/yapis-overlay/issues).
 
 ## Yang bisa dilakukan
 
