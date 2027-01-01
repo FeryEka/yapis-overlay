@@ -34,6 +34,8 @@ const LEBAR: i32 = 400;
 const TINGGI: i32 = 448;
 
 const KUNING_TEKAN: u32 = 0xEAE500;
+/// Jari-jari sudut tombol dan kotak isian, sebelum dikali skala layar.
+const SUDUT: f32 = 7.0;
 
 struct Palet {
     latar: u32,
@@ -41,6 +43,7 @@ struct Palet {
     teks: u32,
     redup: u32,
     benar: u32,
+    awas: u32,
     salah: u32,
     tepi: u32,
     tombol: u32,
@@ -53,6 +56,7 @@ const TERANG: Palet = Palet {
     teks: HITAM,
     redup: 0x5C5C56,
     benar: 0x1E6B34,
+    awas: 0x8A5200,
     salah: 0xB3261E,
     tepi: 0x8A8A83,
     tombol: 0xFFFFFF,
@@ -65,6 +69,7 @@ const GELAP_MALAM: Palet = Palet {
     teks: PUTIH_KERTAS,
     redup: 0xB0B0A8,
     benar: 0x7BD88F,
+    awas: 0xFFC46B,
     salah: 0xFF8A80,
     tepi: 0x7A7A73,
     tombol: 0x30302D,
@@ -72,10 +77,11 @@ const GELAP_MALAM: Palet = Palet {
 };
 
 /// Arti sebuah tulisan. Warnanya mengikuti tema.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Peran {
     Redup,
     Benar,
+    Awas,
     Salah,
 }
 
@@ -84,6 +90,7 @@ impl Palet {
         match peran {
             Peran::Redup => self.redup,
             Peran::Benar => self.benar,
+            Peran::Awas => self.awas,
             Peran::Salah => self.salah,
         }
     }
@@ -204,16 +211,16 @@ type Kontrol = (i32, i32, Jenis, &'static str, i32, i32, i32, i32);
 fn daftar_kontrol() -> Vec<Kontrol> {
     use Jenis::*;
     let mut k: Vec<Kontrol> = vec![
-        (TAB, SEMUA_TAB, Tombol, "Channel", 20, 16, 90, 32),
-        (TAB + 3, SEMUA_TAB, Tombol, "TikTok", 110, 16, 90, 32),
-        (TAB + 1, SEMUA_TAB, Tombol, "Tampilan", 200, 16, 90, 32),
-        (TAB + 2, SEMUA_TAB, Tombol, "Tentang", 290, 16, 90, 32),
+        (TAB, SEMUA_TAB, Tombol, "Channel", 20, 16, 86, 32),
+        (TAB + 3, SEMUA_TAB, Tombol, "TikTok", 111, 16, 86, 32),
+        (TAB + 1, SEMUA_TAB, Tombol, "Tampilan", 203, 16, 86, 32),
+        (TAB + 2, SEMUA_TAB, Tombol, "Tentang", 294, 16, 86, 32),
     ];
     for (i, nama) in ["YouTube", "Twitch", "Kick"].into_iter().enumerate() {
         let (i, y) = (i as i32, 64 + i as i32 * 84);
         k.push((JUDUL + i, 0, Tebal, nama, 20, y + 3, 150, 20));
-        k.push((ISIAN + i, 0, Isian, "", 20, y + 26, 230, 26));
-        k.push((LIHAT + i, 0, Tombol, "", 258, y + 24, 122, 30));
+        k.push((ISIAN + i, 0, Isian, "", 20, y + 26, 308, 26));
+        k.push((LIHAT + i, 0, Tombol, "", 336, y + 24, 44, 30));
         k.push((KET + i, 0, Kecil, "", 20, y + 57, 360, 18));
     }
     k.extend([
@@ -222,8 +229,8 @@ fn daftar_kontrol() -> Vec<Kontrol> {
         (SIMPAN, 0, Tombol, "Simpan dan sambungkan", 20, 362, 210, 36),
         (INFO, 0, Kecil, "", 20, 408, 360, 34),
         (JUDUL + 3, 3, Tebal, "Channel TikTok", 20, 67, 200, 20),
-        (ISIAN + 3, 3, Isian, "", 20, 90, 230, 26),
-        (LIHAT + 3, 3, Tombol, "", 258, 88, 122, 30),
+        (ISIAN + 3, 3, Isian, "", 20, 90, 308, 26),
+        (LIHAT + 3, 3, Tombol, "", 336, 88, 44, 30),
         (KET + 3, 3, Kecil, "", 20, 121, 360, 18),
         (JUDUL + 4, 3, Tebal, "Kunci Euler Stream", 20, 151, 200, 20),
         (KUNCI, 3, Isian, "", 20, 174, 230, 26),
@@ -521,21 +528,14 @@ fn segarkan(hwnd: HWND) {
     terapkan_tema();
     let Some((s, status)) = jendela::salinan() else { return };
     for (i, p) in (0..).zip(Platform::SEMUA) {
-        tulis(hwnd, LIHAT + i, if s.terlihat(p) { "Chat tampil" } else { "Chat sembunyi" });
+        // Tombolnya bergambar mata. Tulisan ini untuk pembaca layar.
+        tulis(hwnd, LIHAT + i, if s.terlihat(p) { "Sembunyikan" } else { "Tampilkan" });
         warnai(hwnd, LIHAT + i);
         if ISI.get().is_some_and(|isi| isi.salah[i as usize]) {
             continue;
         }
-        let (warna, teks) = match status.iter().find(|(q, _)| *q == p).map(|(_, k)| k) {
-            None if p == Platform::YouTube => {
-                (Peran::Redup, "Contoh: @namachannel. Kosongkan kalau tidak dipakai.".into())
-            }
-            None => (Peran::Redup, "Contoh: namachannel. Kosongkan kalau tidak dipakai.".into()),
-            Some(Status::Menyambung) => (Peran::Redup, "Menyambung...".into()),
-            Some(Status::Tersambung) => (Peran::Benar, "Tersambung.".into()),
-            Some(Status::BelumLive) => (Peran::Redup, "Belum live. Dicek lagi otomatis.".into()),
-            Some(Status::Gagal(sebab)) => (Peran::Salah, format!("Gagal: {sebab}")),
-        };
+        let keadaan = status.iter().find(|(q, _)| *q == p).map(|(_, k)| k);
+        let (warna, teks) = tulisan_status(p, keadaan, s.terlihat(p));
         keterangan(hwnd, i as usize, warna, &teks);
     }
     if punya_kunci() {
@@ -556,6 +556,22 @@ fn segarkan(hwnd: HWND) {
         n => format!("Setelah {n} detik"),
     };
     tulis(hwnd, HILANG + 2, &hilang);
+}
+
+/// Keterangan di bawah nama channel.
+fn tulisan_status(platform: Platform, status: Option<&Status>, terlihat: bool) -> (Peran, String) {
+    match status {
+        None if platform == Platform::YouTube => {
+            (Peran::Redup, "Contoh: @namachannel. Kosongkan kalau tidak dipakai.".into())
+        }
+        None => (Peran::Redup, "Contoh: namachannel. Kosongkan kalau tidak dipakai.".into()),
+        Some(Status::Menyambung) => (Peran::Redup, "Menyambung...".into()),
+        // Tanpa ini, chat yang disembunyikan terlihat seperti app rusak.
+        Some(Status::Tersambung) if !terlihat => (Peran::Awas, "Tersambung, tapi chat disembunyikan.".into()),
+        Some(Status::Tersambung) => (Peran::Benar, "Tersambung.".into()),
+        Some(Status::BelumLive) => (Peran::Redup, "Belum live. Dicek lagi otomatis.".into()),
+        Some(Status::Gagal(sebab)) => (Peran::Salah, format!("Gagal: {sebab}")),
+    }
 }
 
 fn keterangan(hwnd: HWND, i: usize, warna: Peran, teks: &str) {
@@ -734,6 +750,93 @@ fn perintah(hwnd: HWND, id: i32, kejadian: u32) {
     }
 }
 
+/// Pembesaran saat menggambar, supaya tepinya halus setelah dikecilkan.
+const KALI: i32 = 4;
+
+/// Kotak bersudut tumpul. GDI tidak menghaluskan tepi, jadi digambar 4 kali lebih besar lalu dikecilkan.
+/// `hiasan` menggambar di atas kotak, dalam ukuran yang sudah dibesarkan.
+#[allow(clippy::too_many_arguments)]
+fn kotak_tumpul(
+    hdc: HDC,
+    r: &RECT,
+    sudut: i32,
+    tebal: i32,
+    isi: u32,
+    tepi: u32,
+    luar: u32,
+    hiasan: impl FnOnce(HDC, i32, i32),
+) {
+    let (l, t) = (r.right - r.left, r.bottom - r.top);
+    let (lb, tb) = (l * KALI, t * KALI);
+    unsafe {
+        let memori = CreateCompatibleDC(Some(hdc));
+        let gambar = CreateCompatibleBitmap(hdc, lb, tb);
+        let gambar_lama = SelectObject(memori, gambar.into());
+        let pena_lama = SelectObject(memori, GetStockObject(NULL_PEN));
+        let kuas = CreateSolidBrush(bgr(luar));
+        FillRect(memori, &RECT { left: 0, top: 0, right: lb, bottom: tb }, kuas);
+        let _ = DeleteObject(kuas.into());
+        for (rgb, masuk) in [(tepi, 0), (isi, tebal * KALI)] {
+            let kuas = CreateSolidBrush(bgr(rgb));
+            let kuas_lama = SelectObject(memori, kuas.into());
+            let lengkung = (sudut * KALI - masuk).max(0) * 2;
+            // Tanpa garis tepi, RoundRect berhenti satu piksel lebih awal.
+            let _ = RoundRect(memori, masuk, masuk, lb - masuk + 1, tb - masuk + 1, lengkung, lengkung);
+            SelectObject(memori, kuas_lama);
+            let _ = DeleteObject(kuas.into());
+        }
+        hiasan(memori, lb, tb);
+        let cara_lama = SetStretchBltMode(hdc, HALFTONE);
+        let _ = SetBrushOrgEx(hdc, 0, 0, None);
+        let _ = StretchBlt(hdc, r.left, r.top, l, t, Some(memori), 0, 0, lb, tb, SRCCOPY);
+        SetStretchBltMode(hdc, STRETCH_BLT_MODE(cara_lama));
+        SelectObject(memori, pena_lama);
+        SelectObject(memori, gambar_lama);
+        let _ = DeleteObject(gambar.into());
+        let _ = DeleteDC(memori);
+    }
+}
+
+/// Mata terbuka, atau mata tercoret kalau chat disembunyikan.
+fn gambar_mata(hdc: HDC, lebar: i32, tinggi: i32, skala: f32, terbuka: bool, garis: u32, latar: u32) {
+    let satuan = skala * KALI as f32;
+    let px = |n: f32| (n * satuan).round() as i32;
+    let titik = |x: f32, y: f32| POINT { x: lebar / 2 + px(x), y: tinggi / 2 + px(y) };
+    let dengan_pena = |tebal: f32, rgb: u32, kerja: &dyn Fn()| unsafe {
+        let pena = CreatePen(PS_SOLID, px(tebal), bgr(rgb));
+        let lama = SelectObject(hdc, pena.into());
+        kerja();
+        SelectObject(hdc, lama);
+        let _ = DeleteObject(pena.into());
+    };
+    let coret = || unsafe {
+        let _ = Polyline(hdc, &[titik(-8.0, 7.0), titik(8.0, -7.0)]);
+    };
+    dengan_pena(1.8, garis, &|| unsafe {
+        let kelopak = [
+            titik(-10.0, 0.0),
+            titik(-5.0, -8.0),
+            titik(5.0, -8.0),
+            titik(10.0, 0.0),
+            titik(5.0, 8.0),
+            titik(-5.0, 8.0),
+            titik(-10.0, 0.0),
+        ];
+        let _ = PolyBezier(hdc, &kelopak);
+        let kuas = CreateSolidBrush(bgr(garis));
+        let lama = SelectObject(hdc, kuas.into());
+        let (a, b) = (titik(-2.4, -2.4), titik(2.4, 2.4));
+        let _ = Ellipse(hdc, a.x, a.y, b.x, b.y);
+        SelectObject(hdc, lama);
+        let _ = DeleteObject(kuas.into());
+    });
+    if !terbuka {
+        // Celah di sekitar coretan supaya jelas terpisah dari matanya.
+        dengan_pena(5.4, latar, &coret);
+        dengan_pena(2.0, garis, &coret);
+    }
+}
+
 fn gambar_tombol(isi: &Isi, d: &DRAWITEMSTRUCT) {
     let id = d.CtlID as i32;
     let palet = isi.palet();
@@ -748,7 +851,8 @@ fn gambar_tombol(isi: &Isi, d: &DRAWITEMSTRUCT) {
         TEMA => setelan.tema == Tema::Otomatis,
         97 => setelan.tema == Tema::Terang,
         98 => setelan.tema == Tema::Gelap,
-        LIHAT..=53 => setelan.terlihat(Platform::SEMUA[(id - LIHAT) as usize]),
+        // Ditebalkan saat chat disembunyikan, supaya mudah ditemukan.
+        LIHAT..=53 => !setelan.terlihat(Platform::SEMUA[(id - LIHAT) as usize]),
         _ => false,
     };
     let latar = match (utama, ditekan) {
@@ -758,37 +862,27 @@ fn gambar_tombol(isi: &Isi, d: &DRAWITEMSTRUCT) {
         (false, false) => palet.tombol,
     };
     let mut r = d.rcItem;
-    let kuas = |rgb: u32, kerja: &mut dyn FnMut(HBRUSH)| unsafe {
-        let k = CreateSolidBrush(bgr(rgb));
-        kerja(k);
-        let _ = DeleteObject(k.into());
+    let tepi = match (utama, terpilih) {
+        (true, _) => HITAM,
+        (false, true) => palet.teks,
+        (false, false) => palet.tepi,
     };
+    let sudut = (SUDUT * isi.skala).round() as i32;
+    let mata = (LIHAT..LIHAT + 5).contains(&id);
+    kotak_tumpul(d.hDC, &d.rcItem, sudut, if terpilih { 2 } else { 1 }, latar, tepi, palet.latar, |hdc, l, t| {
+        if mata {
+            let garis = if terpilih { palet.awas } else { palet.teks };
+            gambar_mata(hdc, l, t, isi.skala, !terpilih, garis, latar);
+        }
+    });
     unsafe {
-        kuas(latar, &mut |k| {
-            FillRect(d.hDC, &d.rcItem, k);
-        });
-        kuas(
-            if utama {
-                HITAM
-            } else if terpilih {
-                palet.teks
-            } else {
-                palet.tepi
-            },
-            &mut |k| {
-                FrameRect(d.hDC, &d.rcItem, k);
-                if terpilih {
-                    let mut dalam = d.rcItem;
-                    let _ = InflateRect(&mut dalam, -1, -1);
-                    FrameRect(d.hDC, &dalam, k);
-                }
-            },
-        );
         SelectObject(d.hDC, if utama || terpilih { isi.tebal } else { isi.huruf }.into());
         SetBkMode(d.hDC, TRANSPARENT);
         SetTextColor(d.hDC, bgr(if utama { HITAM } else { palet.teks }));
-        let mut teks: Vec<u16> = baca_teks(d.hwndItem).encode_utf16().collect();
-        DrawTextW(d.hDC, &mut teks, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        if !mata {
+            let mut teks: Vec<u16> = baca_teks(d.hwndItem).encode_utf16().collect();
+            DrawTextW(d.hDC, &mut teks, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        }
         if (d.itemState.0 & ODS_FOCUS.0 != 0) && !(d.itemState.0 & ODS_NOFOCUSRECT.0 != 0) {
             let mut fokus = d.rcItem;
             let _ = InflateRect(&mut fokus, -4, -4);
@@ -815,17 +909,16 @@ extern "system" fn proses(hwnd: HWND, pesan: u32, w: WPARAM, l: LPARAM) -> LRESU
             let hdc = HDC(w.0 as *mut _);
             FillRect(hdc, &r, isi.kuas_latar);
             // Bingkai kotak isian digambar di sini supaya warnanya ikut tema.
-            let tepi = CreateSolidBrush(bgr(isi.palet().tepi));
+            let palet = isi.palet();
+            let sudut = (SUDUT * isi.skala).round() as i32;
             let px = |n: i32| (n as f32 * isi.skala).round() as i32;
             for (_, tab, jenis, _, x, y, l, t) in daftar_kontrol() {
                 if jenis == Jenis::Isian && tab == isi.tab {
                     let r =
                         RECT { left: px(x) - 1, top: px(y) - 1, right: px(x) + px(l) + 1, bottom: px(y) + px(t) + 1 };
-                    FillRect(hdc, &r, isi.kuas_isian);
-                    FrameRect(hdc, &r, tepi);
+                    kotak_tumpul(hdc, &r, sudut, 1, palet.isian, palet.tepi, palet.latar, |_, _, _| ());
                 }
             }
-            let _ = DeleteObject(tepi.into());
             return LRESULT(1);
         },
         WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => unsafe {
@@ -869,4 +962,16 @@ extern "system" fn proses(hwnd: HWND, pesan: u32, w: WPARAM, l: LPARAM) -> LRESU
         _ => return unsafe { DefWindowProcW(hwnd, pesan, w, l) },
     }
     LRESULT(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chat_tersembunyi_tidak_tampak_sehat() {
+        let tulisan = |terlihat| tulisan_status(Platform::YouTube, Some(&Status::Tersambung), terlihat);
+        assert_eq!(tulisan(true), (Peran::Benar, "Tersambung.".into()));
+        assert_eq!(tulisan(false), (Peran::Awas, "Tersambung, tapi chat disembunyikan.".into()));
+    }
 }
