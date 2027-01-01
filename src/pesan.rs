@@ -31,6 +31,8 @@ pub struct Pesan {
     pub platform: Platform,
     /// ID dari platform, untuk mencegah pesan dobel.
     pub id: String,
+    /// ID akun pengirim, untuk menghapus semua pesannya saat dia diblokir. Boleh kosong.
+    pub pengirim: String,
     pub nama: String,
     /// Warna nama 0xRRGGBB, kalau platform mengirimnya.
     pub warna: Option<u32>,
@@ -38,6 +40,19 @@ pub struct Pesan {
     pub jenis: Jenis,
     /// Nilai dan satuan, misalnya "Rp20.000" atau "100 bits".
     pub jumlah: Option<String>,
+    /// Memuat nama streamer atau kata pilihannya.
+    pub sorot: bool,
+}
+
+/// Yang dihapus oleh moderator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hapus {
+    /// Satu pesan, menurut ID pesannya.
+    Pesan(String),
+    /// Semua pesan dari satu akun.
+    Pengirim(String),
+    /// Seluruh chat dibersihkan.
+    Semua,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +67,7 @@ pub enum Status {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kejadian {
     Pesan(Pesan),
+    Hapus(Platform, Hapus),
     Status(Platform, Status),
     /// Gambar emote selesai diunduh. `None` berarti gagal, namanya saja yang tampil.
     Emote(String, Option<Gambar>),

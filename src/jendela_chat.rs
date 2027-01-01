@@ -15,7 +15,8 @@ use windows::core::{BOOL, PCWSTR, Result, w};
 
 use yapis_overlay::daftar::Daftar;
 use yapis_overlay::kanvas::{DAFTAR_TAB, Kanvas, TampilanRiwayat, Tata, ZonaRiwayat, zona_riwayat};
-use yapis_overlay::pesan::{Gambar, Pesan, Platform, Status};
+use yapis_overlay::pesan::{Gambar, Hapus, Pesan, Platform, Status};
+use yapis_overlay::saring::Saring;
 use yapis_overlay::setelan::Setelan;
 
 use crate::jendela;
@@ -128,6 +129,17 @@ impl Chat {
         if self.daftar.tambah(pesan, Instant::now()) {
             self.minta_gambar();
         }
+    }
+
+    pub fn hapus(&mut self, platform: Platform, hapus: &Hapus) {
+        if self.daftar.hapus(platform, hapus) {
+            self.minta_gambar();
+        }
+    }
+
+    pub fn saring(&mut self, saring: &Saring) {
+        self.daftar.saring(saring);
+        self.minta_gambar();
     }
 
     pub fn terima_emote(&mut self, url: &str, gambar: Option<Gambar>) {

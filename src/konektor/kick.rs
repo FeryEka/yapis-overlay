@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::{Hasil, Salah, Saluran, Sambungan, badan, klien_http, nama_dari_alamat};
-use crate::pesan::{Jenis, Kejadian, Pesan, Platform, Potongan, Status, baca_warna};
+use crate::pesan::{Hapus, Jenis, Kejadian, Pesan, Platform, Potongan, Status, baca_warna};
 
 const API: &str = "https://web.kick.com/api/v1/realtime";
 
@@ -50,8 +50,11 @@ pub fn jalan(saluran: &Saluran, channel: &str) -> Hasil<()> {
                 let kiriman = &data["push"]["pub"]["data"];
                 // Isi pesan adalah JSON di dalam teks JSON.
                 let isi = kiriman["data"].as_str().and_then(|d| serde_json::from_str(d).ok());
-                if let Some(pesan) = urai(kiriman["event"].as_str().unwrap_or(""), &isi.unwrap_or(Value::Null)) {
+                let (nama, isi) = (kiriman["event"].as_str().unwrap_or(""), isi.unwrap_or(Value::Null));
+                if let Some(pesan) = urai(nama, &isi) {
                     saluran.kejadian(Kejadian::Pesan(pesan))?;
+                } else if let Some(hapus) = hapusan(nama, &isi) {
+                    saluran.kejadian(Kejadian::Hapus(Platform::Kick, hapus))?;
                 }
             }
         }
@@ -133,6 +136,20 @@ fn cari_ruang(klien: &ureq::Agent, nama: &str) -> Hasil<(u64, u64)> {
     }
 }
 
+/// ID dari Kick kadang berupa angka, kadang teks.
+fn id_teks(v: &Value) -> Option<String> {
+    v.as_str().map(str::to_owned).or_else(|| v.as_u64().map(|n| n.to_string()))
+}
+
+fn hapusan(kejadian: &str, isi: &Value) -> Option<Hapus> {
+    match kejadian.rsplit('\\').next()? {
+        "MessageDeletedEvent" => id_teks(&isi["message"]["id"]).map(Hapus::Pesan),
+        "UserBannedEvent" => id_teks(&isi["user"]["id"]).map(Hapus::Pengirim),
+        "ChatroomClearEvent" => Some(Hapus::Semua),
+        _ => None,
+    }
+}
+
 fn urai(kejadian: &str, isi: &Value) -> Option<Pesan> {
     let nama_kejadian = kejadian.rsplit('\\').next()?;
     let teks = |v: &Value| v.as_str().map(str::to_owned);
@@ -179,7 +196,8 @@ fn urai(kejadian: &str, isi: &Value) -> Option<Pesan> {
         }
         _ => return None,
     };
-    Some(Pesan { platform: Platform::Kick, id, nama, warna, isi: potongan, jenis, jumlah })
+    let pengirim = id_teks(&isi["sender"]["id"]).unwrap_or_default();
+    Some(Pesan { platform: Platform::Kick, id, pengirim, nama, warna, isi: potongan, jenis, jumlah, sorot: false })
 }
 
 /// Emote ditulis sebagai `[emote:123:nama]` di dalam teks.
@@ -227,6 +245,15 @@ mod tests {
         assert_eq!(p.isi.len(), 3);
         assert!(matches!(&p.isi[1], Potongan::Emote { nama, .. } if nama == "KEKW"));
         assert_eq!(p.isi[2], Potongan::Teks(" [emote:rusak".into()));
+    }
+
+    #[test]
+    fn hapusan_moderator() {
+        let h = |nama: &str, isi: Value| hapusan(&format!("App\\Events\\{nama}"), &isi);
+        assert_eq!(h("MessageDeletedEvent", json!({"message": {"id": "k1"}})), Some(Hapus::Pesan("k1".into())));
+        assert_eq!(h("UserBannedEvent", json!({"user": {"id": 77}})), Some(Hapus::Pengirim("77".into())));
+        assert_eq!(h("ChatroomClearEvent", json!({"id": "x"})), Some(Hapus::Semua));
+        assert_eq!(h("UserBannedEvent", Value::Null), None);
     }
 
     #[test]

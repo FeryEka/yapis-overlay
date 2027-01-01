@@ -16,6 +16,9 @@ Chat live di atas game, untuk streamer yang cuma punya satu layar. Ringan, grati
 
 - Chat YouTube, Twitch, Kick, dan TikTok dalam satu daftar.
 - Emote tampil sebagai gambar. Donasi, sub, dan gift tampil kuning, minimal 30 detik.
+- Pesan yang dihapus moderator ikut hilang.
+- Bot dan kata pilihanmu bisa disembunyikan. Namamu dan kata penting diberi bingkai kuning.
+- Bunyi pelan saat ada chat (bawaan: mati).
 - Klik tembus ke game.
 - Jendela chat terpisah dengan tab Semua, YouTube, Twitch, Kick, dan TikTok. Bisa dinyalakan dan dimatikan.
 - Disembunyikan dari rekaman layar, termasuk OBS.
@@ -36,6 +39,15 @@ Diukur di laptop i5-8250U dengan 3 platform tersambung: RAM sekitar 16 MB (sekit
 5. Pengaturan dan tombol keluar ada di ikon kuning dekat jam.
 
 Punya layar kedua? Nyalakan **Jendela chat terpisah** di Setelan, tab Channel.
+
+### Saring chat
+
+Buka Setelan, tab **Saring**.
+
+- **Sembunyikan bot**: menyembunyikan bot umum seperti Nightbot dan StreamElements. Bawaan: aktif.
+- **Sembunyikan kata**: pesan yang memuat kata itu tidak tampil. Pada donasi, yang disembunyikan hanya tulisannya.
+- **Sorot kata**: pesan diberi bingkai kuning. Nama channel-mu otomatis disorot, kecuali kalau yang diisi ID channel atau link video.
+- **Suara**: `Penting` berbunyi untuk pesan yang disorot, donasi, sub, dan gift. Suaranya bisa ikut masuk ke stream.
 
 ### TikTok (percobaan)
 

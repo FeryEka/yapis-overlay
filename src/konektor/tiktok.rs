@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::{Hasil, Salah, Saluran, Sambungan, nama_dari_alamat};
 use crate::kunci;
-use crate::pesan::{Jenis, Kejadian, Pesan, Platform, Potongan, Status};
+use crate::pesan::{Hapus, Jenis, Kejadian, Pesan, Platform, Potongan, Status};
 
 const SERVER: &str = "wss://ws.eulerstream.com/";
 /// Gift di bawah nilai ini tampil sebagai chat biasa, supaya overlay tidak penuh warna kuning.
@@ -59,6 +59,9 @@ fn dengarkan(saluran: &Saluran, alamat: &str) -> Hasil<()> {
             if let Some(pesan) = urai(jenis, &isi["data"]) {
                 saluran.kejadian(Kejadian::Pesan(pesan))?;
             }
+            for hapus in hapusan(jenis, &isi["data"]) {
+                saluran.kejadian(Kejadian::Hapus(Platform::TikTok, hapus))?;
+            }
         }
     }
 }
@@ -95,6 +98,17 @@ fn angka(v: &Value) -> u64 {
     v.as_u64().or_else(|| v.as_str()?.parse().ok()).or_else(|| v.as_bool().map(u64::from)).unwrap_or(0)
 }
 
+fn hapusan(jenis: &str, data: &Value) -> Vec<Hapus> {
+    if jenis != "WebcastImDeleteMessage" {
+        return vec![];
+    }
+    let daftar = |nama: &str| {
+        let isi = data[nama].as_array().cloned().unwrap_or_default();
+        isi.into_iter().filter_map(|v| v.as_str().map(str::to_owned))
+    };
+    daftar("deleteMsgIdsList").map(Hapus::Pesan).chain(daftar("deleteUserIdsList").map(Hapus::Pengirim)).collect()
+}
+
 fn urai(jenis: &str, data: &Value) -> Option<Pesan> {
     if !matches!(jenis, "WebcastChatMessage" | "WebcastGiftMessage" | "WebcastSubNotifyMessage") {
         return None;
@@ -128,7 +142,18 @@ fn urai(jenis: &str, data: &Value) -> Option<Pesan> {
         }
         _ => (vec![], Jenis::Sub, None),
     };
-    Some(Pesan { platform: Platform::TikTok, id, nama, warna: None, isi, jenis, jumlah })
+    let id_akun = teks(&pengirim["userId"]).unwrap_or_default();
+    Some(Pesan {
+        platform: Platform::TikTok,
+        id,
+        pengirim: id_akun,
+        nama,
+        warna: None,
+        isi,
+        jenis,
+        jumlah,
+        sorot: false,
+    })
 }
 
 /// Emote pelanggan dikirim terpisah dari teksnya, dengan nomor letak huruf.
@@ -211,6 +236,15 @@ mod tests {
         let kecil = urai("WebcastGiftMessage", &gift(1, 1, 1, 2)).unwrap();
         assert_eq!((kecil.jenis, &kecil.isi[0]), (Jenis::Chat, &Potongan::Teks("mengirim Rose x2".into())));
         assert_eq!(urai("WebcastGiftMessage", &gift(500, 2, 0, 1)).unwrap().jenis, Jenis::Gift);
+    }
+
+    #[test]
+    fn hapusan_moderator() {
+        let data = json!({"deleteMsgIdsList": ["1"], "deleteUserIdsList": ["77"]});
+        let harap = vec![Hapus::Pesan("1".into()), Hapus::Pengirim("77".into())];
+        assert_eq!(hapusan("WebcastImDeleteMessage", &data), harap);
+        assert!(hapusan("WebcastImDeleteMessage", &Value::Null).is_empty());
+        assert!(hapusan("WebcastChatMessage", &data).is_empty());
     }
 
     #[test]

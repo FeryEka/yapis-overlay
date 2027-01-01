@@ -6,5 +6,6 @@ pub mod kanvas;
 pub mod konektor;
 pub mod kunci;
 pub mod pesan;
+pub mod saring;
 pub mod setelan;
 pub mod warna;
