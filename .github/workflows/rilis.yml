@@ -88,5 +88,5 @@ jobs:
         env:
           VERSI: ${{ steps.versi.outputs.versi }}
         run: |
-          gh release create "$VERSI" --prerelease --target "$GITHUB_SHA" --title "Yapis Overlay $VERSI (beta)" \
+          gh release create "$VERSI" --target "$GITHUB_SHA" --title "Yapis Overlay $VERSI" \
             --notes-file CATATAN-RILIS.md keluar/*.exe keluar/SHA256SUMS.txt keluar/LISENSI-PIHAK-KETIGA.txt
